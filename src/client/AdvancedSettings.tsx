@@ -14,8 +14,7 @@ const LABELS: Record<string, string> = {
   expansion: "Expansion",
   research: "Research",
   brief: "Brief",
-  "carousel-html": "Build: freeform first",
-  carousel: "Build: templates only",
+  carousel: "Build: carousel",
   thread: "Build: text post",
   revise: "Revision (added to the build prompt)",
   repair: "Repair a broken reply",
@@ -57,7 +56,7 @@ function Editor({ prompt }: { prompt: Prompt }) {
 
 export function AdvancedSettings() {
   const prompts = useQuery({ queryKey: ["prompts"], queryFn: () => api<Prompt[]>("/api/prompts") });
-  const [name, setName] = useState("carousel-html");
+  const [name, setName] = useState("carousel");
   const prompt = prompts.data?.find((p) => p.name === name);
   return (
     <Card>

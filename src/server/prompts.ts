@@ -1,4 +1,6 @@
 import { readFile, rm } from "node:fs/promises";
+import { readAssetFile } from "./assets.ts";
+import { readDraftImage } from "./draft-images.ts";
 import type { Asset, CardGroup, Config, Draft, Brand } from "../shared/schemas.ts";
 import { dimensions, PLATFORM_LABELS } from "../shared/schemas.ts";
 import { type CarouselData, type StageData, type StageId, type ThreadData, isThread, STAGES, stageData } from "../shared/stages.ts";
@@ -8,7 +10,7 @@ import { toXml } from "./replies.ts";
 import { sidePadding } from "./slide-page.tsx";
 
 export const PROMPT_NAMES = [
-  "setup", "expansion", "research", "brief", "carousel", "carousel-html", "thread",
+  "setup", "expansion", "research", "brief", "carousel", "thread",
   "revise", "repair", "plan", "report", "suggest",
 ] as const;
 export type PromptName = (typeof PROMPT_NAMES)[number];
@@ -72,6 +74,8 @@ export type PromptInput = {
   cards: CardGroup[];
   limits: Config["limits"];
   requestId: string;
+  /** Text naming assets the user is asking about now; their code goes in first. */
+  focus?: string;
 };
 
 export function describeCards(cards: CardGroup[], chosen: Record<string, string>): string {
@@ -117,6 +121,34 @@ function describeLibrary(assets: Asset[]): string {
   return lines.join("\n") || "(none)";
 }
 
+/** Keeps a prompt small enough to paste into a chat. */
+const SVG_BUDGET = 60_000;
+
+/** The code of SVG assets, so the AI can redraw them inline. The ones this post uses come first. */
+async function describeSvg(input: PromptInput): Promise<string> {
+  const { root, draft, assets } = input;
+  const wanted = `${JSON.stringify([draft.requestState, draft.slides])} ${input.focus ?? ""}`;
+  const isWanted = (id: string) => new RegExp(`\\b${id}(?!\\d)`).test(wanted);
+  const vectors = [...draft.images, ...assets.filter((a) => !a.archived)]
+    .filter((a) => a.file.endsWith(".svg"))
+    .sort((a, b) => Number(isWanted(b.id)) - Number(isWanted(a.id)));
+  const blocks: string[] = [];
+  const left: string[] = [];
+  let size = 0;
+  for (const { id } of vectors) {
+    const file = await (id.startsWith("img-") ? readDraftImage(root, draft.id, id) : readAssetFile(root, id));
+    const code = new TextDecoder().decode(file.bytes);
+    if (size + code.length > SVG_BUDGET) left.push(id);
+    else {
+      size += code.length;
+      blocks.push(`### ${id}\n\`\`\`svg\n${code}\n\`\`\``);
+    }
+  }
+  if (!blocks.length && !left.length) return "";
+  const rest = left.length ? `\nToo large to include here: ${left.join(", ")}. Use these as pictures.` : "";
+  return `\n\n## SVG code of the vector assets\nOn a freeform slide you may redraw these inline instead of showing them as pictures, to recolor, crop or take them apart. Keep the shapes faithful, put data-asset="ID" on the inline <svg>, and move any <style> rules into the slide's <css>.\n${blocks.join("\n")}${rest}`;
+}
+
 /** For the build step: written from what really exists. */
 function describeAvailable(input: PromptInput): string {
   const { draft, assets } = input;
@@ -160,7 +192,7 @@ function describeInput(stage: StageId, draft: Draft): string {
 export function promptName(stage: StageId, draft: Draft): PromptName {
   if (stage !== "build") return stage;
   if (isThread(draft)) return "thread";
-  return draft.mode === "html" ? "carousel-html" : "carousel";
+  return "carousel";
 }
 
 export async function stagePrompt(stage: StageId, input: PromptInput): Promise<string> {
@@ -174,7 +206,7 @@ export async function stagePrompt(stage: StageId, input: PromptInput): Promise<s
     company: input.company.trim() || "(not filled in)",
     guide: input.guide.trim() || "(not filled in)",
     copywriting: input.copywriting.trim() || "(not filled in)",
-    assets: stage === "build" ? describeAvailable(input) : describeLibrary(input.assets),
+    assets: stage !== "build" ? describeLibrary(input.assets) : describeAvailable(input) + (thread ? "" : await describeSvg(input)),
     palette: describePalette(input.brand),
     input: describeInput(stage, draft),
     cards: describeCards(input.cards, draft.decisions),
@@ -186,7 +218,7 @@ export async function stagePrompt(stage: StageId, input: PromptInput): Promise<s
     kind,
     structure: thread
       ? `There is one outline entry per part of the thread (a single post has one), at most ${limits.parts}. The first entry is the opening line, built on the first hook listed above (the one picked).`
-      : `It is a slide-by-slide outline with at most ${limits.slides} slides. The first slide is the cover, built on the first hook listed above (the one picked), and the last one carries the call to action.\n\n${draft.mode === "html" ? "Every slide can be designed freely (layouts, diagrams, illustrations, photos), so plan the visuals the subject deserves. Ready-made templates are also available" : "Slide templates that will be available"}:\n${describeTemplates()}`,
+      : `It is a slide-by-slide outline with at most ${limits.slides} slides. The first slide is the cover, built on the first hook listed above (the one picked), and the last one carries the call to action.\n\nEvery slide can be designed freely (layouts, diagrams, illustrations, photos), so plan the visuals the subject deserves. A slide may also use a ready-made template:\n${describeTemplates()}`,
     platform: PLATFORM_LABELS[platform],
     limit: String(platform === "x" ? limits.xChars : limits.threadsChars),
     partLimit: String(limits.parts),
@@ -227,9 +259,12 @@ export async function revisePrompt(stage: StageId, input: PromptInput, note: str
   const extra = fill(await loadPrompt(input.root, "revise"), {
     current: toXml(stage, current, input.draft.decisions),
     note,
+    how: isThread(input.draft)
+      ? "Reply with the complete result again."
+      : `To keep the reply short, send only what changes. Inside <slides>, list EVERY slide of the result in order: an unchanged one as just <slide id="its id" keep="true"/>, a changed one in full with its id, a new one in full without an id. A slide you leave out is deleted. Leave out <caption> and <hashtags> if they do not change.`,
     requestId: input.requestId,
   });
-  return `${await stagePrompt(stage, input)}${extra}`;
+  return `${await stagePrompt(stage, { ...input, focus: note })}${extra}`;
 }
 
 export async function repairPrompt(stage: StageId, input: PromptInput, reply: string, errors: string[]): Promise<string> {

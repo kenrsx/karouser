@@ -49,7 +49,7 @@ function Upload() {
               id="asset-file"
               ref={input}
               type="file"
-              accept="image/png,image/jpeg,image/webp"
+              accept="image/png,image/jpeg,image/webp,image/svg+xml"
               onChange={(e) => setFile(e.target.files?.[0])}
             />
           </Field>

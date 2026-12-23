@@ -78,7 +78,6 @@ const details = z.object({
   size: sizeSchema.optional(),
   scheduledFor: z.iso.date().nullable().optional(),
   decisions: draftShape.decisions.optional(),
-  mode: draftShape.mode.optional(),
   baseUpdatedAt: z.string().optional(),
 });
 const acceptBody = z.object({
@@ -123,6 +122,8 @@ const file = (c: Context, { bytes, type }: { bytes: Uint8Array<ArrayBuffer>; typ
   c.body(bytes, 200, {
     "Content-Type": type,
     "X-Content-Type-Options": "nosniff",
+    // An SVG opened on its own must never run anything.
+    ...(type === "image/svg+xml" ? { "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox" } : {}),
     // An SVG opened on its own must not run anything.
     "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
   });

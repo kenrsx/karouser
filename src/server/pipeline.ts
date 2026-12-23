@@ -126,6 +126,7 @@ export async function replyContext(root: string, draft: Draft): Promise<Context>
     findingIds: draft.research?.data.findings.map((f) => f.id) ?? [],
     assetIds: [...(await readAssets(root)).filter((a) => !a.archived).map((a) => a.id), ...draft.images.map((i) => i.id)],
     palette: brand.palette.map((c) => c.name),
+    current: draft.slides.length ? { slides: draft.slides as CarouselData["slides"], caption: draft.caption, hashtags: draft.hashtags } : undefined,
     placements: (draft.brief?.data.assetRequests ?? []).flatMap((request) => {
       const assetId = draft.requestState[request.id]?.assetId;
       return assetId ? [{ slide: request.slide, assetId }] : [];

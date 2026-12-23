@@ -53,12 +53,6 @@ function IdeaPanel({ post }: { post: Post }) {
           onChange={(platform) => save.mutate({ platform: platform || null, ...(platform && platform !== "instagram" && !post.format ? { format: "text" } : {}) })}
         />
         <Pick label="Slide size" value={post.size} options={SIZES.map((s): [string, string] => [s, s])} onChange={(size) => save.mutate({ size })} />
-        <Pick
-          label="Slide design"
-          value={post.mode}
-          options={[["html", "Freeform first"], ["template", "Templates only"]]}
-          onChange={(mode) => save.mutate({ mode })}
-        />
         <label className="flex flex-col gap-1 text-sm">
           Planned date
           <Input type="date" value={post.scheduledFor ?? ""} onChange={(e) => save.mutate({ scheduledFor: e.target.value || null })} />
@@ -69,8 +63,8 @@ function IdeaPanel({ post }: { post: Post }) {
   );
 }
 
-const STEPS = ["idea", "expansion", "research", "brief", "assets", "build", "revise", "export"] as const;
-const LABELS = { idea: "Idea", assets: "Assets", revise: "Revise", export: "Export and publish", ...STAGE_LABELS };
+const STEPS = ["idea", "expansion", "research", "brief", "assets", "build", "export"] as const;
+const LABELS = { idea: "Idea", assets: "Assets", export: "Export and publish", ...STAGE_LABELS };
 
 export function DraftPage() {
   const { id = "", company = "" } = useParams();
@@ -99,9 +93,7 @@ export function DraftPage() {
           const stage = STAGES.find((x) => x === s);
           const locked = stage
             ? Boolean(blockedBy(post, stage))
-            : s === "assets"
-              ? !post.brief
-              : s === "revise" && stageData(post, "build") === undefined;
+            : s === "assets" && !post.brief;
           const done = stage ? stageData(post, stage) !== undefined : s === "assets" && Boolean(post.brief) && !openRequests(post).length;
           return (
             <Button
@@ -122,14 +114,11 @@ export function DraftPage() {
 
       {step === "idea" && <IdeaPanel post={post} />}
       {/* Stage panels stay mounted so unsaved edits survive switching steps. */}
-      {STAGES.map((stage) => {
-        const revising = stage === "build" && step === "revise";
-        return (
-          <div key={stage} hidden={step !== stage && !revising}>
-            <StagePanel draft={post} stage={stage} revising={revising} cards={settings.data.cards} limits={settings.data.config.limits} />
-          </div>
-        );
-      })}
+      {STAGES.map((stage) => (
+        <div key={stage} hidden={step !== stage}>
+          <StagePanel draft={post} stage={stage} cards={settings.data.cards} limits={settings.data.config.limits} />
+        </div>
+      ))}
       {step === "assets" && <AssetStep post={post} />}
       {step === "export" && <ExportStep post={post} />}
     </main>

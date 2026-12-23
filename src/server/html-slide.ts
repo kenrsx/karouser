@@ -68,6 +68,33 @@ export function cleanCss(css: string): { css: string; removed: string[] } {
   return { css: out.replace(/<\/?/g, ""), removed };
 }
 
+/** A safe copy of an uploaded SVG: nothing that runs or reaches outside the file. Empty if it cannot be read. */
+export function sanitizeSvg(svg: string): string {
+  purify.addHook("afterSanitizeAttributes", (node: Element) => {
+    for (const attribute of [...(node.attributes ?? [])]) {
+      const name = attribute.name.toLowerCase();
+      const value = attribute.value.trim();
+      const external = (name === "href" || name === "xlink:href") && !value.startsWith("#") && !SAFE_DATA.test(value);
+      if (name.startsWith("on") || external) node.removeAttributeNode(attribute);
+      else if (/url\s*\(|\\/i.test(value)) node.setAttribute(attribute.name, cleanCss(value).css);
+    }
+    if (node.localName === "style") node.textContent = cleanCss(node.textContent ?? "").css;
+  });
+  try {
+    // Parsed as inline SVG, which keeps names like viewBox, then written back out as XML.
+    const body = purify.sanitize(svg.replace(/^\uFEFF/, "").replace(/<\?xml[\s\S]*?\?>|<!DOCTYPE[^>]*>/gi, "").trim(), {
+      USE_PROFILES: { svg: true, svgFilters: true },
+      ADD_TAGS: ["use"],
+      ADD_ATTR: ["xmlns"],
+      RETURN_DOM: true,
+    }) as Element;
+    const root = body.querySelector("svg");
+    return root ? new window.XMLSerializer().serializeToString(root) : "";
+  } finally {
+    purify.removeAllHooks();
+  }
+}
+
 export function resolveAssets(source: string, url: (id: string) => string): string {
   return source.replace(/asset:((?:a|img)-\d+)/g, (_, id: string) => url(id));
 }

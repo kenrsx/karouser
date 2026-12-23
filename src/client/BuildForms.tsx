@@ -1,5 +1,5 @@
-import { ArrowDownIcon, ArrowUpIcon, PlusIcon, Trash2Icon } from "lucide-react";
-import { useState } from "react";
+import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -9,17 +9,21 @@ import { Textarea } from "@/components/ui/textarea";
 import { count, cutoff, limitFor, partProblems, splitThread } from "../shared/counting.ts";
 import { type Config, type Draft, type ElementStyle, TEMPLATE_IDS } from "../shared/schemas.ts";
 import type { CarouselData, ThreadData } from "../shared/stages.ts";
+import { usesAsset } from "../shared/asset-refs.ts";
 import { toFreeform } from "../shared/freeform.ts";
 import { isTemplate, slideElements, TEMPLATE_FIELDS } from "../shared/templates.ts";
 import { send } from "./api.ts";
 import { move, replace, StringList, without } from "./forms.tsx";
 import { useAssets, useSettings } from "./hooks.ts";
-import { SlidePreviews, type Target } from "./previews.tsx";
+import { SlidePreviews } from "./previews.tsx";
+import { allChanges, pointAt, type Revision, RevisionNotes } from "./RevisePicker.tsx";
 import { Notice, Pick, TextField, useCopy } from "./shared.tsx";
 
 type Slide = CarouselData["slides"][number];
 type TemplateSlide = Extract<Slide, { template: string }>;
 type HtmlSlide = Extract<Slide, { html: string }>;
+/** Given when the post can be revised: comments, and the button that copies them. */
+type Review = { revision?: Revision; action?: ReactNode };
 
 const newId = (prefix: string) => `${prefix}-${Math.random().toString(36).slice(2, 7)}`;
 
@@ -183,18 +187,29 @@ function HtmlFields({ slide, update }: { slide: HtmlSlide; update: (s: HtmlSlide
   );
 }
 
-export function CarouselForm(props: { value: CarouselData; onChange: (v: CarouselData) => void; draft: Draft; limits: Config["limits"] }) {
-  const { value, onChange, draft, limits } = props;
+export function CarouselForm(props: { value: CarouselData; onChange: (v: CarouselData) => void; draft: Draft; limits: Config["limits"] } & Review) {
+  const { value, onChange, draft, limits, revision, action } = props;
   const images = useImages(draft);
-  const [focus, setFocus] = useState<Target>();
-  const setSlides = (slides: Slide[]) => onChange({ ...value, slides });
+  const [viewed, setViewed] = useState(0);
+  const index = Math.max(0, Math.min(viewed, value.slides.length - 1));
+  const slide = value.slides[index];
+  const setSlides = (slides: Slide[], show = index) => {
+    onChange({ ...value, slides });
+    setViewed(show);
+  };
+  const update = (next: Slide) => setSlides(replace(value.slides, index, next));
   // Pictures provided for a slide that no slide shows yet.
   const unused = (draft.brief?.data.assetRequests ?? []).flatMap((request) => {
     const assetId = draft.requestState[request.id]?.assetId;
-    const used = value.slides.some((s) => ("template" in s ? s.assetId === assetId : (s.html + s.css).includes(`asset:${assetId}`)));
+    const used = value.slides.some((s) => ("template" in s ? s.assetId === assetId : usesAsset(s.html + s.css, assetId ?? "")));
     const target = value.slides[request.slide - 1];
     return assetId && !used && target && "template" in target ? [{ assetId, number: request.slide }] : [];
   });
+  const add = () =>
+    setSlides(
+      [...value.slides, { id: newId("s"), html: '<main class="slide"><p data-edit="text">New slide</p></main>', css: "" }],
+      value.slides.length,
+    );
   return (
     <FieldGroup>
       {unused.map(({ assetId, number }) => (
@@ -203,7 +218,7 @@ export function CarouselForm(props: { value: CarouselData; onChange: (v: Carouse
           <Button
             size="xs"
             variant="secondary"
-            onClick={() => setSlides(value.slides.map((s, i) => (i === number - 1 && "template" in s ? { ...s, assetId } : s)))}
+            onClick={() => setSlides(value.slides.map((s, i) => (i === number - 1 && "template" in s ? { ...s, assetId } : s)), number - 1)}
           >
             Put it on slide {number}
           </Button>
@@ -212,13 +227,65 @@ export function CarouselForm(props: { value: CarouselData; onChange: (v: Carouse
       <SlidePreviews
         draft={draft}
         slides={value.slides}
-        selected={focus}
-        onSelect={(target) => {
-          setFocus(target);
-          document.getElementById(`slide-${target.slide}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+        index={index}
+        onIndex={(to) => {
+          setViewed(to);
+          if (revision) pointAt(revision);
         }}
+        selected={revision?.value.target}
+        onSelect={revision && ((target) => pointAt(revision, target))}
+        noted={new Set(revision && allChanges(revision.value).flatMap((c) => c.slide ?? []))}
       />
-      <TextField label="Caption" rows={5} max={limits.captionChars} value={value.caption} onChange={(caption) => onChange({ ...value, caption })} />
+      {revision && <RevisionNotes revision={revision} slides={value.slides} slide={index + 1} images={images} />}
+      {action}
+      {slide && (
+        <Card key={slide.id} size="sm">
+          <CardContent>
+            <FieldSet>
+              <FieldLegend variant="label">
+                Edit slide {index + 1} by hand <Badge variant="outline">{slide.id}</Badge>
+              </FieldLegend>
+              <div className="flex flex-wrap items-center gap-2">
+                <NativeSelect
+                  aria-label={`Layout of slide ${index + 1}`}
+                  value={"template" in slide ? slide.template : FREEFORM}
+                  onChange={(e) => {
+                    if ("html" in slide && !confirm("A template keeps only the words and picture. The freeform design of this slide is lost.")) return;
+                    update(changeLayout(slide, e.target.value));
+                  }}
+                >
+                  {[FREEFORM, ...TEMPLATE_IDS].map((t) => (
+                    <NativeSelectOption key={t}>{t}</NativeSelectOption>
+                  ))}
+                </NativeSelect>
+                <Button variant="outline" size="icon-sm" aria-label="Move earlier" disabled={index === 0} onClick={() => setSlides(move(value.slides, index, index - 1), index - 1)}>
+                  <ArrowLeftIcon />
+                </Button>
+                <Button variant="outline" size="icon-sm" aria-label="Move later" disabled={index === value.slides.length - 1} onClick={() => setSlides(move(value.slides, index, index + 1), index + 1)}>
+                  <ArrowRightIcon />
+                </Button>
+                <Button variant="ghost" size="sm" disabled={value.slides.length >= limits.slides} onClick={() => setSlides([...value.slides.slice(0, index + 1), { ...slide, id: newId("s") }, ...value.slides.slice(index + 1)], index + 1)}>
+                  Duplicate
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => setSlides(without(value.slides, index))}>
+                  <Trash2Icon data-icon="inline-start" />
+                  Delete slide
+                </Button>
+              </div>
+              {"template" in slide ? (
+                <TemplateFields slide={slide} update={update} images={images} />
+              ) : (
+                <HtmlFields slide={slide} update={update} />
+              )}
+            </FieldSet>
+          </CardContent>
+        </Card>
+      )}
+      <Button variant="outline" className="self-start" disabled={value.slides.length >= limits.slides} onClick={add}>
+        <PlusIcon data-icon="inline-start" />
+        Add slide
+      </Button>
+      <TextField label="Caption" rows={8} max={limits.captionChars} value={value.caption} onChange={(caption) => onChange({ ...value, caption })} />
       <TextField
         label={`Hashtags (up to ${limits.hashtags}, separated by spaces)`}
         rows={1}
@@ -228,74 +295,12 @@ export function CarouselForm(props: { value: CarouselData; onChange: (v: Carouse
           onChange({ ...value, hashtags: text === "" ? [] : text.split(/\s+/).map((t) => t.replace(/^#+/, "")) })
         }
       />
-      {value.slides.map((slide, i) => {
-        const update = (next: Slide) => setSlides(replace(value.slides, i, next));
-        return (
-          <Card key={slide.id} id={`slide-${i + 1}`} size="sm" className={focus?.slide === i + 1 ? "ring-3 ring-ring" : undefined}>
-            <CardContent>
-              <FieldSet>
-                <FieldLegend variant="label">
-                  Slide {i + 1} <Badge variant="outline">{slide.id}</Badge>
-                </FieldLegend>
-                <div className="flex flex-wrap items-center gap-2">
-                  <NativeSelect
-                    aria-label={`Layout of slide ${i + 1}`}
-                    value={"template" in slide ? slide.template : FREEFORM}
-                    onChange={(e) => {
-                      if ("html" in slide && !confirm("A template keeps only the words and picture. The freeform design of this slide is lost.")) return;
-                      update(changeLayout(slide, e.target.value));
-                    }}
-                  >
-                    {[FREEFORM, ...TEMPLATE_IDS].map((t) => (
-                      <NativeSelectOption key={t}>{t}</NativeSelectOption>
-                    ))}
-                  </NativeSelect>
-                  <Button variant="outline" size="icon-sm" aria-label="Move up" disabled={i === 0} onClick={() => setSlides(move(value.slides, i, i - 1))}>
-                    <ArrowUpIcon />
-                  </Button>
-                  <Button variant="outline" size="icon-sm" aria-label="Move down" disabled={i === value.slides.length - 1} onClick={() => setSlides(move(value.slides, i, i + 1))}>
-                    <ArrowDownIcon />
-                  </Button>
-                  <Button variant="ghost" size="sm" onClick={() => setSlides([...value.slides.slice(0, i + 1), { ...slide, id: newId("s") }, ...value.slides.slice(i + 1)])}>
-                    Duplicate
-                  </Button>
-                  <Button variant="ghost" size="sm" onClick={() => setSlides(without(value.slides, i))}>
-                    <Trash2Icon data-icon="inline-start" />
-                    Delete slide
-                  </Button>
-                </div>
-                {"template" in slide ? (
-                  <TemplateFields slide={slide} update={update} images={images} />
-                ) : (
-                  <HtmlFields slide={slide} update={update} />
-                )}
-              </FieldSet>
-            </CardContent>
-          </Card>
-        );
-      })}
-      <Button
-        variant="outline"
-        className="self-start"
-        disabled={value.slides.length >= limits.slides}
-        onClick={() =>
-          setSlides([
-            ...value.slides,
-            draft.mode === "html"
-              ? { id: newId("s"), html: '<main class="slide"><p data-edit="text">New slide</p></main>', css: "" }
-              : { id: newId("s"), template: "text", fields: { body: "New slide" } },
-          ])
-        }
-      >
-        <PlusIcon data-icon="inline-start" />
-        Add slide
-      </Button>
     </FieldGroup>
   );
 }
 
-export function ThreadForm(props: { value: ThreadData; onChange: (v: ThreadData) => void; draft: Draft; limits: Config["limits"] }) {
-  const { value, onChange, draft, limits } = props;
+export function ThreadForm(props: { value: ThreadData; onChange: (v: ThreadData) => void; draft: Draft; limits: Config["limits"] } & Review) {
+  const { value, onChange, draft, limits, revision, action } = props;
   const platform = draft.platform === "threads" ? "threads" : "x";
   const limit = limitFor(platform, limits);
   const images = useImages(draft);
@@ -330,6 +335,11 @@ export function ThreadForm(props: { value: ThreadData; onChange: (v: ThreadData)
                 </Badge>
               ))}
               <div className="flex flex-wrap items-center gap-2">
+                {revision && (
+                  <Button size="sm" variant="secondary" onClick={() => pointAt(revision, { part: i + 1 })}>
+                    Comment on part {i + 1}
+                  </Button>
+                )}
                 <Button size="sm" variant="outline" onClick={() => void copy(part.text)}>
                   Copy part {i + 1}
                 </Button>
@@ -368,6 +378,8 @@ export function ThreadForm(props: { value: ThreadData; onChange: (v: ThreadData)
         Add part
       </Button>
       {result}
+      {revision && <RevisionNotes revision={revision} />}
+      {action}
     </FieldGroup>
   );
 }

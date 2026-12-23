@@ -1,11 +1,9 @@
 import { XIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import type { Draft } from "../shared/schemas.ts";
-import { type CarouselData, isThread, type ThreadData } from "../shared/stages.ts";
-import { SlidePreviews, type Target, targetLabel } from "./previews.tsx";
-import { TextField } from "./shared.tsx";
+import type { CarouselData } from "../shared/stages.ts";
+import { type Target, targetLabel } from "./previews.tsx";
+import { Pick, TextField } from "./shared.tsx";
 
 export type Change = Target & { note: string };
 export type RevisionState = { changes: Change[]; target?: Target; note: string };
@@ -16,66 +14,68 @@ export function allChanges({ changes, target, note }: RevisionState): Change[] {
   return target && note.trim() ? [...changes, { ...target, note: note.trim() }] : changes;
 }
 
-export function RevisePicker(props: {
-  draft: Draft;
-  built: CarouselData | ThreadData;
-  value: RevisionState;
-  onChange: (value: RevisionState) => void;
-}) {
-  const { draft, built, value, onChange } = props;
-  const select = (target: Target) => onChange({ changes: allChanges(value), target, note: "" });
-  const slides = "slides" in built ? built.slides : [];
+export type Revision = { value: RevisionState; onChange: (value: RevisionState) => void };
 
+/** Points at something new; a note still being typed is kept. */
+export const pointAt = ({ value, onChange }: Revision, target?: Target) =>
+  onChange({ changes: allChanges(value), target, note: "" });
+
+/** The comments for what is on screen: the viewed slide, and the post as a whole. */
+export function RevisionNotes({
+  revision,
+  slides,
+  slide,
+  images,
+}: {
+  revision: Revision;
+  slides?: CarouselData["slides"];
+  slide?: number;
+  /** Library and post images that can be asked onto the viewed slide. */
+  images?: [string, string][];
+}) {
+  const { value, onChange } = revision;
+  const here = (target: Target) => slide === undefined || target.slide === undefined || target.slide === slide;
+  const elsewhere = value.changes.filter((c) => !here(c)).length;
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>What should change?</CardTitle>
-        <CardDescription>
-          {isThread(draft)
-            ? "Comment on a part or on everything."
-            : "Click any element on a slide (every one has its own id), comment on a whole slide, or on everything."}{" "}
-          Add as many notes as you like, then copy one prompt.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        {"slides" in built ? (
-          <SlidePreviews draft={draft} slides={built.slides} selected={value.target} onSelect={select} />
-        ) : (
-          <ol className="flex flex-col gap-2">
-            {built.parts.map((part, i) => (
-              <li key={part.id} className="flex items-start gap-2 rounded-lg border p-3">
-                <p className="flex-1 text-sm whitespace-pre-line">{part.text}</p>
-                <Button size="sm" variant="outline" onClick={() => select({ part: i + 1 })}>
-                  Comment on part {i + 1}
-                </Button>
-              </li>
-            ))}
-          </ol>
-        )}
-        <Button variant="outline" className="self-start" onClick={() => select({})}>
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-end gap-3">
+        <Button variant="outline" size="sm" onClick={() => pointAt(revision, {})}>
           Comment on the whole post
         </Button>
-        {value.target && (
-          <div className="flex flex-col gap-2">
-            <TextField
-              label={`Note for: ${targetLabel(value.target, slides)}`}
-              value={value.note}
-              onChange={(note) => onChange({ ...value, note })}
-              placeholder="For example: shorter and more direct"
-            />
-            <Button
-              className="self-start"
-              variant="secondary"
-              disabled={!value.note.trim()}
-              onClick={() => onChange({ changes: allChanges(value), note: "" })}
-            >
-              Add note
-            </Button>
-          </div>
+        {slide !== undefined && images && images.length > 0 && (
+          <Pick
+            label="Put an asset on this slide"
+            value=""
+            options={[["", "Choose"], ...images]}
+            onChange={(id) =>
+              id && onChange({ ...value, changes: [...allChanges(value), { slide, note: `Use asset ${id} on this slide.` }], note: "" })
+            }
+          />
         )}
-        {value.changes.length > 0 && (
-          <ul className="flex flex-col gap-2">
-            {value.changes.map((change, i) => (
+      </div>
+      {value.target && here(value.target) && (
+        <div className="flex flex-col gap-2">
+          <TextField
+            label={`Note for: ${targetLabel(value.target, slides)}`}
+            value={value.note}
+            onChange={(note) => onChange({ ...value, note })}
+            placeholder="For example: shorter and more direct"
+          />
+          <Button
+            className="self-start"
+            variant="secondary"
+            size="sm"
+            disabled={!value.note.trim()}
+            onClick={() => pointAt(revision)}
+          >
+            Add note
+          </Button>
+        </div>
+      )}
+      <ul className="flex flex-col gap-2">
+        {value.changes.map(
+          (change, i) =>
+            here(change) && (
               <li key={i} className="flex items-start gap-2">
                 <Badge variant="secondary">{targetLabel(change, slides)}</Badge>
                 <span className="flex-1 text-sm">{change.note}</span>
@@ -88,10 +88,10 @@ export function RevisePicker(props: {
                   <XIcon />
                 </Button>
               </li>
-            ))}
-          </ul>
+            ),
         )}
-      </CardContent>
-    </Card>
+      </ul>
+      {elsewhere > 0 && <p className="text-sm text-muted-foreground">{elsewhere} more on other slides.</p>}
+    </div>
   );
 }

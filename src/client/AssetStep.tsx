@@ -37,7 +37,7 @@ function ImageUpload(props: { post: Post; requestId?: string; replace?: string; 
   });
   return (
     <div className="flex flex-col gap-2">
-      <Input type="file" aria-label={`${props.label}: choose a file`} accept="image/png,image/jpeg,image/webp" onChange={(e) => setFile(e.target.files?.[0])} />
+      <Input type="file" aria-label={`${props.label}: choose a file`} accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={(e) => setFile(e.target.files?.[0])} />
       {file && (
         <>
           <TextField label="Description (the AI only sees this)" value={description} onChange={setDescription} max={500} />

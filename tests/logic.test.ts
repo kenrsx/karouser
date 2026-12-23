@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { cleanCss, sanitizeHtml } from "../src/server/html-slide.ts";
+import { cleanCss, sanitizeHtml, sanitizeSvg } from "../src/server/html-slide.ts";
 import { parseReply } from "../src/server/replies.ts";
+import { usesAsset } from "../src/shared/asset-refs.ts";
+import { inspectAsset } from "../src/server/images.ts";
 import { toFreeform } from "../src/shared/freeform.ts";
 import { matches, sortPosts } from "../src/shared/filters.ts";
 import { cardResults, measurements } from "../src/shared/insights.ts";
@@ -117,4 +119,38 @@ it("turns a template slide into freeform without losing words or picture", () =>
   const made = toFreeform({ id: "s1", template: "list", fields: { title: "A <b>", item: ["x", "y"] }, assetId: "img-1" });
   expect(sanitizeHtml(made.html)).toEqual({ html: made.html, removed: [] });
   for (const part of ["A &lt;b&gt;", 'data-edit="item-2"', "asset:img-1"]) expect(made.html).toContain(part);
+});
+
+it("applies a revision that sends only what changed, keeping caption paragraphs", () => {
+  const current = {
+    slides: [
+      { id: "s1", template: "cover", fields: { headline: "One" } },
+      { id: "s2", html: "<p data-edit=\"t\">Two</p>", css: "" },
+      { id: "s3", template: "text", fields: { body: "Three" } },
+    ],
+    caption: "First.\n\nSecond.",
+    hashtags: ["a"],
+  };
+  const context = {
+    cards: STARTER_CARDS, limits: config.limits, findingIds: [], assetIds: [], palette: [],
+    format: "carousel" as const, platform: "x" as const, current,
+  };
+  const reply = `<karouser kind="carousel" version="1"><slides><slide id="s2" keep="true"/><slide id="s1" template="cover"><headline>New</headline></slide><slide template="text"><body>Added</body></slide></slides></karouser>`;
+  const parsed = parseReply("build", reply, context);
+  const data = parsed.data as typeof current;
+  expect(data.slides.map((s) => s.id)).toEqual(["s2", "s1", "s3"]);
+  expect(data.slides[0]).toEqual(current.slides[1]);
+  expect([data.caption, data.hashtags]).toEqual([current.caption, ["a"]]);
+  const literal = reply.replace("</slides>", "</slides><caption><![CDATA[A\\n\\nB]]></caption>");
+  expect((parseReply("build", literal, context).data as typeof current).caption).toBe("A\n\nB");
+  expect(() => parseReply("build", reply.replace('id="s2" keep', 'id="s9" keep'), context)).toThrow(/s9/);
+});
+
+it("cleans uploaded SVG and keeps the drawing", () => {
+  const dirty = `<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 10" onload="alert(1)"><script>alert(2)</script><style>.a{fill:url(https://x.test/p)}</style><defs><linearGradient id="g"/></defs><use href="#g"/><image href="https://x.test/i.png"/><path class="a" d="M0 0h20v10z" fill="url(#g)"/></svg>`;
+  const clean = sanitizeSvg(dirty);
+  for (const bad of ["onload", "<script", "x.test"]) expect(clean).not.toContain(bad);
+  for (const kept of ['viewBox="0 0 20 10"', "linearGradient", "<path", "url(#g)", 'href="#g"']) expect(clean).toContain(kept);
+  expect(inspectAsset(new TextEncoder().encode(dirty))).toMatchObject({ type: "svg", width: 20, height: 10 });
+  expect([usesAsset('<svg data-asset="a-1">', "a-1"), usesAsset("asset:a-12", "a-1")]).toEqual([true, false]);
 });

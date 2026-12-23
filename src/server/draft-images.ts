@@ -4,7 +4,7 @@ import { openRequests, stageData } from "../shared/stages.ts";
 import { draftDir, NotFoundError, readDraft, saveDraft } from "./drafts.ts";
 import { ConflictError } from "./errors.ts";
 import { inside, writeAtomic } from "./files.ts";
-import { inspectImage, MIME } from "./images.ts";
+import { inspectAsset, MIME } from "./images.ts";
 import { withLock } from "./lock.ts";
 import { readAssets } from "./assets.ts";
 
@@ -36,7 +36,7 @@ export type Upload = { description: string; source: string; requestId?: string; 
 /** Stores a picture for this post only. Replacing one keeps its id, so only a new render is needed. */
 export function addDraftImage(root: string, id: string, bytes: Uint8Array, upload: Upload): Promise<DraftImage> {
   return change(root, id, async (draft) => {
-    const { type, width, height } = inspectImage(bytes);
+    const { type, width, height, bytes: clean } = inspectAsset(bytes);
     if (upload.requestId) findRequest(draft, upload.requestId);
     const old = draft.images.find((i) => i.id === upload.replace);
     if (upload.replace && !old) throw new NotFoundError("No such image");
@@ -50,7 +50,7 @@ export function addDraftImage(root: string, id: string, bytes: Uint8Array, uploa
       height,
     };
     const dir = inside(draftDir(root, id), "images");
-    await writeAtomic(inside(dir, image.file), bytes);
+    await writeAtomic(inside(dir, image.file), clean);
     if (old && old.file !== image.file) await rm(inside(dir, old.file), { force: true });
     draft.images = [...draft.images.filter((i) => i.id !== image.id), image];
     if (upload.requestId) draft.requestState[upload.requestId] = { status: "fulfilled", assetId: image.id };

@@ -13,8 +13,8 @@ import { type CarouselData, isStale, STAGE_LABELS, stageData, type StageData, ty
 import { api, send } from "./api.ts";
 import { CarouselForm, ThreadForm } from "./BuildForms.tsx";
 import { BriefForm, ExpansionForm, ResearchForm } from "./forms.tsx";
-import { allChanges, EMPTY_REVISION, RevisePicker } from "./RevisePicker.tsx";
-import { ErrorText, Notice, Pick, useCopy } from "./shared.tsx";
+import { allChanges, EMPTY_REVISION } from "./RevisePicker.tsx";
+import { ErrorText, Notice, useCopy } from "./shared.tsx";
 
 type ParseResult =
   | {
@@ -27,7 +27,7 @@ type ParseResult =
     }
   | { ok: false; errors: string[] };
 
-type Props = { draft: Draft; stage: StageId; cards: CardGroup[]; limits: Config["limits"]; revising?: boolean };
+type Props = { draft: Draft; stage: StageId; cards: CardGroup[]; limits: Config["limits"] };
 
 /** What differs from the saved post, so a revised reply is easy to check. */
 function changedParts(before: StageData["build"] | undefined, after: StageData["build"]): string[] {
@@ -61,7 +61,7 @@ function changedParts(before: StageData["build"] | undefined, after: StageData["
   return parts;
 }
 
-export function StagePanel({ draft, stage, cards, limits, revising = false }: Props) {
+export function StagePanel({ draft, stage, cards, limits }: Props) {
   const queryClient = useQueryClient();
   const base = `/api/drafts/${draft.id}/stages/${stage}`;
   const thread = draft.format === "text";
@@ -73,10 +73,10 @@ export function StagePanel({ draft, stage, cards, limits, revising = false }: Pr
   const [reply, setReply] = useState("");
   const [note, setNote] = useState("");
   const [revision, setRevision] = useState(EMPTY_REVISION);
-  // Separate, so "Copied" from the Carousel step is never read as "revision copied".
+  // Separate, so each "Copied" appears under the button that was pressed.
   const stagePromptCopy = useCopy();
   const revisionCopy = useCopy();
-  const { copy, result: copied } = revising ? revisionCopy : stagePromptCopy;
+  const { copy, result: copied } = stagePromptCopy;
 
   const value = form ?? accepted;
   const decisions = Object.fromEntries(Object.entries({ ...draft.decisions, ...picked }).filter(([, v]) => v));
@@ -87,7 +87,7 @@ export function StagePanel({ draft, stage, cards, limits, revising = false }: Pr
   const prompt = useMutation({
     mutationFn: (body: { note?: string; changes?: ReturnType<typeof allChanges> }) =>
       send<{ prompt: string }>("POST", `${base}/prompt`, body),
-    onSuccess: (r) => copy(r.prompt),
+    onSuccess: (r, body) => (body.changes ? revisionCopy : stagePromptCopy).copy(r.prompt),
   });
   const parse = useMutation({
     mutationFn: () => send<ParseResult>("POST", `${base}/parse`, { text: reply }),
@@ -119,10 +119,6 @@ export function StagePanel({ draft, stage, cards, limits, revising = false }: Pr
       revisionCopy.clear();
     },
   });
-  const setMode = useMutation({
-    mutationFn: (mode: string) => send("PUT", `/api/drafts/${draft.id}`, { mode, baseUpdatedAt: draft.updatedAt }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["post", draft.id] }),
-  });
   const discard = () => {
     setForm(null);
     setPicked({});
@@ -140,8 +136,75 @@ export function StagePanel({ draft, stage, cards, limits, revising = false }: Pr
       await copy((await api<{ markdown: string; xml: string }>(`${base}/export`))[kind]);
     },
   });
-  // In the revise step the form only appears once there is something to accept.
-  const showForm = value !== undefined && (!revising || dirty);
+  const replyCard = () => (
+    <Card>
+      <CardContent className="flex flex-col gap-3">
+        {preview ? (
+          <details className="text-sm">
+            <summary className="cursor-pointer underline">Show raw</summary>
+            <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap">{reply}</pre>
+          </details>
+        ) : (
+          <>
+            <Field>
+              <FieldLabel htmlFor={`reply-${stage}`}>Paste reply</FieldLabel>
+              <Textarea
+                id={`reply-${stage}`}
+                className="max-h-64 min-h-32 font-mono"
+                placeholder="Paste the whole reply from the chat here"
+                value={reply}
+                onChange={(e) => {
+                  setReply(e.target.value);
+                  parse.reset();
+                }}
+              />
+            </Field>
+            <Button variant="outline" className="self-start" disabled={!reply.trim() || parse.isPending} onClick={() => parse.mutate()}>
+              Read reply
+            </Button>
+          </>
+        )}
+        <ErrorText error={parse.error} />
+        {parse.data && !parse.data.ok && (
+          <>
+            <ErrorText
+              error={new Error(`This reply could not be used. Your pasted text is kept.\n${parse.data.errors.map((e) => `• ${e}`).join("\n")}`)}
+            />
+            <Button
+              variant="secondary"
+              className="self-start"
+              onClick={() => parse.data && !parse.data.ok && repair.mutate(parse.data.errors)}
+            >
+              Copy repair prompt
+            </Button>
+            <ErrorText error={repair.error} />
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+  // A built post is revised in place: comment on it, copy, paste the reply.
+  const built = stage === "build" && accepted !== undefined;
+  const review =
+    built && !dirty
+      ? {
+          revision: { value: revision, onChange: setRevision },
+          action: (
+            <>
+              <Button
+                className="self-start"
+                disabled={prompt.isPending || allChanges(revision).length === 0}
+                onClick={() => prompt.mutate({ changes: allChanges(revision) })}
+              >
+                {prompt.isPending && <Spinner data-icon="inline-start" />}
+                Copy revision prompt
+              </Button>
+              {revisionCopy.result}
+              {replyCard()}
+            </>
+          ),
+        }
+      : {};
 
   return (
     <section className="flex flex-col gap-4">
@@ -155,124 +218,45 @@ export function StagePanel({ draft, stage, cards, limits, revising = false }: Pr
         <Notice>Findings not checked yet: {unchecked.map((f) => f.id).join(", ")}. Check them in the Research step.</Notice>
       )}
 
-      {stage === "build" && !thread && !revising && (
-        <div className="flex flex-col gap-2">
-          <Pick
-            label="Design"
-            value={draft.mode}
-            onChange={(mode) => setMode.mutate(mode)}
-            options={[["html", "Freeform first: the AI designs, templates allowed"], ["template", "Templates only: consistent, easy to edit"]]}
-          />
-          {draft.mode === "html" && (
-            <p className="text-sm text-muted-foreground">
-              Every slide is designed for this post. To change a design, comment on it under Revise. Copy the prompt again
-              after switching.
-            </p>
-          )}
-          <ErrorText error={setMode.error} />
-        </div>
-      )}
-
-      {revising ? (
-        <>
-          {dirty && !preview && <Notice>Accept or discard your unsaved edits before asking for a revision.</Notice>}
-          {!dirty && accepted !== undefined && (
-            <RevisePicker
-              draft={draft}
-              built={accepted as StageData["build"]}
-              value={revision}
-              onChange={setRevision}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          variant={built ? "outline" : "default"}
+          size={built ? "sm" : "default"}
+          disabled={prompt.isPending}
+          onClick={() => prompt.mutate({})}
+        >
+          {prompt.isPending && !built && <Spinner data-icon="inline-start" />}
+          {built ? "Copy full build prompt" : "Copy prompt"}
+        </Button>
+        {accepted !== undefined && stage !== "build" && (
+          <>
+            <Input
+              aria-label="Note for regenerating"
+              className="max-w-sm"
+              placeholder="What should change?"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
             />
-          )}
-          <Button
-            className="self-start"
-            disabled={dirty || prompt.isPending || allChanges(revision).length === 0}
-            onClick={() => prompt.mutate({ changes: allChanges(revision) })}
-          >
-            {prompt.isPending && <Spinner data-icon="inline-start" />}
-            Copy revision prompt
-          </Button>
-        </>
-      ) : (
-        <div className="flex flex-wrap items-center gap-2">
-          <Button disabled={prompt.isPending} onClick={() => prompt.mutate({})}>
-            {prompt.isPending && <Spinner data-icon="inline-start" />}
-            Copy prompt
-          </Button>
-          {accepted !== undefined && stage !== "build" && (
-            <>
-              <Input
-                aria-label="Note for regenerating"
-                className="max-w-sm"
-                placeholder="What should change?"
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-              />
-              <Button variant="outline" disabled={!note.trim() || prompt.isPending} onClick={() => prompt.mutate({ note })}>
-                Regenerate with a note
-              </Button>
-            </>
-          )}
-        </div>
-      )}
-      {accepted !== undefined && !revising && (
-        <div className="flex gap-2">
-          <Button size="sm" variant="ghost" onClick={() => exportStage.mutate("markdown")}>
-            Copy as text
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => exportStage.mutate("xml")}>
-            Export XML
-          </Button>
-        </div>
-      )}
+            <Button variant="outline" disabled={!note.trim() || prompt.isPending} onClick={() => prompt.mutate({ note })}>
+              Regenerate with a note
+            </Button>
+          </>
+        )}
+        {accepted !== undefined && (
+          <>
+            <Button size="sm" variant="ghost" onClick={() => exportStage.mutate("markdown")}>
+              Copy as text
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => exportStage.mutate("xml")}>
+              Export XML
+            </Button>
+          </>
+        )}
+      </div>
       <ErrorText error={prompt.error ?? exportStage.error} />
       {copied}
 
-      <Card>
-        <CardContent className="flex flex-col gap-3">
-          {preview ? (
-            <details className="text-sm">
-              <summary className="cursor-pointer underline">Show raw</summary>
-              <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap">{reply}</pre>
-            </details>
-          ) : (
-            <>
-              <Field>
-                <FieldLabel htmlFor={`reply-${stage}`}>Paste reply</FieldLabel>
-                <Textarea
-                  id={`reply-${stage}`}
-                  className="max-h-64 min-h-32 font-mono"
-                  placeholder="Paste the whole reply from the chat here"
-                  value={reply}
-                  onChange={(e) => {
-                    setReply(e.target.value);
-                    parse.reset();
-                  }}
-                />
-              </Field>
-              <Button variant="outline" className="self-start" disabled={!reply.trim() || parse.isPending} onClick={() => parse.mutate()}>
-                Read reply
-              </Button>
-            </>
-          )}
-          <ErrorText error={parse.error} />
-          {parse.data && !parse.data.ok && (
-            <>
-              <ErrorText
-                error={new Error(`This reply could not be used. Your pasted text is kept.\n${parse.data.errors.map((e) => `• ${e}`).join("\n")}`)}
-              />
-              <Button
-                variant="secondary"
-                className="self-start"
-                onClick={() => parse.data && !parse.data.ok && repair.mutate(parse.data.errors)}
-              >
-                Copy repair prompt
-              </Button>
-              <ErrorText error={repair.error} />
-            </>
-          )}
-        </CardContent>
-      </Card>
+      {!review.action && replyCard()}
 
       {preview && (
         <>
@@ -286,16 +270,17 @@ export function StagePanel({ draft, stage, cards, limits, revising = false }: Pr
       )}
       {aiNotes && <Notice title="Note from the AI">{aiNotes}</Notice>}
 
-      {showForm && (
+      {built && dirty && !preview && <Notice>Accept or discard your edits to comment and ask for a revision.</Notice>}
+      {value !== undefined && (
         <>
           {stage === "expansion" && <ExpansionForm value={value as StageData["expansion"]} onChange={setForm} />}
           {stage === "research" && <ResearchForm value={value as StageData["research"]} onChange={setForm} />}
           {stage === "brief" && <BriefForm value={value as StageData["brief"]} onChange={setForm} findings={findings} />}
           {stage === "build" &&
             (thread ? (
-              <ThreadForm value={value as ThreadData} onChange={setForm} draft={draft} limits={limits} />
+              <ThreadForm value={value as ThreadData} onChange={setForm} draft={draft} limits={limits} {...review} />
             ) : (
-              <CarouselForm value={value as CarouselData} onChange={setForm} draft={draft} limits={limits} />
+              <CarouselForm value={value as CarouselData} onChange={setForm} draft={draft} limits={limits} {...review} />
             ))}
 
           {(stage === "expansion" || stage === "build") && (

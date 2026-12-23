@@ -1,4 +1,5 @@
 import { imageSize } from "image-size";
+import { sanitizeSvg } from "./html-slide.ts";
 
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
@@ -31,10 +32,29 @@ export function inspectImage(bytes: Uint8Array): { type: "png" | "jpg" | "webp";
   return { type, width, height };
 }
 
+const isSvg = (bytes: Uint8Array) => {
+  const head = new TextDecoder().decode(bytes.slice(0, 1000)).replace(/^\uFEFF/, "").trimStart();
+  return /^(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE svg[^>]*>\s*)?<svg[\s>]/i.test(head);
+};
+
+/** A picture for slides: PNG, JPEG, WebP, or an SVG, which is stored cleaned. */
+export function inspectAsset(bytes: Uint8Array): { type: "png" | "jpg" | "webp" | "svg"; width: number; height: number; bytes: Uint8Array } {
+  if (!isSvg(bytes)) return { ...inspectImage(bytes), bytes };
+  if (bytes.length > MAX_UPLOAD_BYTES) throw new UploadError("The image is larger than 10 MB");
+  const clean = new TextEncoder().encode(sanitizeSvg(new TextDecoder().decode(bytes)));
+  let size: { width?: number; height?: number } = {};
+  try {
+    size = imageSize(clean);
+  } catch {
+    // reported below
+  }
+  if (!size.width || !size.height) throw new UploadError("This SVG cannot be read, or it has no width and height or viewBox");
+  return { type: "svg", width: Math.round(size.width), height: Math.round(size.height), bytes: clean };
+}
+
 /** SVG is accepted for logos only, and only ever shown through <img>. */
 export function inspectLogo(bytes: Uint8Array): "png" | "jpg" | "webp" | "svg" {
-  const head = new TextDecoder().decode(bytes.slice(0, 1000)).replace(/^\uFEFF/, "").trimStart();
-  if (/^(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*<svg[\s>]/i.test(head)) {
+  if (isSvg(bytes)) {
     if (bytes.length > MAX_UPLOAD_BYTES) throw new UploadError("The logo is larger than 10 MB");
     return "svg";
   }

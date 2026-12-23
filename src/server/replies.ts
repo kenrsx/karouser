@@ -17,6 +17,7 @@ import {
   type ThreadData,
   threadSchema,
 } from "../shared/stages.ts";
+import { usesAsset } from "../shared/asset-refs.ts";
 import { count, type TextPlatform, limitFor } from "../shared/counting.ts";
 import { fieldsSchema, isTemplate, slideElements, TEMPLATE_FIELDS } from "../shared/templates.ts";
 import { cleanCss, sanitizeHtml } from "./html-slide.ts";
@@ -32,6 +33,8 @@ export type Context = {
   placements?: { slide: number; assetId: string }[];
   format: Format;
   platform: TextPlatform;
+  /** The accepted slides, so that a revision may send only what it changed. */
+  current?: CarouselData;
 };
 
 export type Reply<S extends StageId = StageId> = {
@@ -221,8 +224,9 @@ const flag = (value: unknown) => value === "true" || value === "1";
 /** A picture that was asked for and provided must not silently go missing. */
 function placeMissing(slides: CarouselData["slides"], context: Context, warnings: string[]): void {
   for (const { slide: number, assetId } of context.placements ?? []) {
-    const used = slides.some((s) => ("template" in s ? s.assetId === assetId : (s.html + s.css).includes(`asset:${assetId}`)));
-    if (used) continue;
+    const used = slides.some((s) => ("template" in s ? s.assetId === assetId : usesAsset(s.html + s.css, assetId)));
+    // Also left alone if the post already showed it and the new reply took it out.
+    if (used || context.current?.slides.some((s) => ("template" in s ? s.assetId === assetId : usesAsset(s.html + s.css, assetId)))) continue;
     const target = slides[number - 1];
     if (target && "template" in target && !target.assetId) {
       target.assetId = assetId;
@@ -231,6 +235,31 @@ function placeMissing(slides: CarouselData["slides"], context: Context, warnings
       warnings.push(`The reply does not use ${assetId}, which you provided for slide ${number}.`);
     }
   }
+}
+
+/** Reads every slide, taking those marked keep="true" from the current post. */
+function readSlides(raw: Record<string, unknown>[], context: Context, warnings: string[]): CarouselData["slides"] {
+  const current = new Map(context.current?.slides.map((s) => [s.id, s]));
+  const used = new Set<string>();
+  // A slide keeps its id (and so its element ids) when the reply names it.
+  const slides = raw.map((entry, i) => {
+    const named = String(entry["@id"] ?? "");
+    const old = current.get(named);
+    const id = old && !used.has(named) ? named : undefined;
+    if (id) used.add(id);
+    if (entry["@keep"] === "true") {
+      if (!old) throw new ReplyError([`Slide ${i + 1}: there is no current slide "${named}" to keep. Send it in full.`]);
+      return { slide: structuredClone(old), id };
+    }
+    return { slide: mapSlide(entry, i, context, warnings), id };
+  });
+  let next = 0;
+  return slides.map(({ slide, id }, i) => {
+    let fresh = id ?? `s${i + 1}`;
+    while (!id && used.has(fresh)) fresh = `s${raw.length + ++next}`;
+    used.add(fresh);
+    return { ...slide, id: fresh };
+  });
 }
 
 /** One <slide> element, template or custom HTML. */
@@ -244,6 +273,7 @@ function mapSlide(raw: Record<string, unknown>, i: number, context: Context, war
     return { id, html: html.html, css: css.css };
   }
   const {
+    "@id": _id,
     "@template": template,
     "@asset": asset,
     "@background": background,
@@ -409,19 +439,28 @@ const stageReaders: Record<StageId, Reader> = {
     }
     const { value: r, ...meta } = readReply("carousel", pasted);
     const slides = (r.slides as { slide: Record<string, unknown>[] }).slide;
-    const mapped = slides.map((slide, i) => mapSlide(slide, i, context, warnings));
-    placeMissing(mapped, context, warnings);
+    const mapped = readSlides(slides, context, warnings);
+    // Only for fresh builds: in a revision, a missing picture may be what was asked for.
+    if (!slides.some((slide) => slide["@keep"] === "true")) placeMissing(mapped, context, warnings);
     return {
       ...meta,
       data: {
         slides: mapped,
-        caption: r.caption,
-        hashtags: (r.hashtags as { tag: string[] }).tag.map((tag) => tag.trim().replace(/^#+/, "")).filter(Boolean),
+        caption: readCaption(r.caption as string) || (context.current?.caption ?? ""),
+        hashtags: readHashtags((r.hashtags as { tag: string[] }).tag) ?? context.current?.hashtags ?? [],
       },
       decisions: (r.decisions as { decision: z.output<typeof decisions> }).decision,
     };
   },
 };
+
+/** Some chats write "\\n" as two characters instead of breaking the line. */
+const readCaption = (caption: string) => (caption.includes("\n") ? caption : caption.replaceAll("\\n", "\n"));
+
+function readHashtags(tags: string[]): string[] | undefined {
+  const clean = tags.map((tag) => tag.trim().replace(/^#+/, "")).filter(Boolean);
+  return clean.length ? clean : undefined;
+}
 
 export function parseReply<S extends StageId>(stage: S, pasted: string, context: Context): Reply<S> {
   const warnings: string[] = [];
@@ -456,7 +495,7 @@ function slideXml(slide: CarouselData["slides"][number]): string {
     (Array.isArray(value) ? value : [value]).map((v) => el(name, v)),
   );
   const styles = Object.entries(slide.styles ?? {}).map(([element, style]) => `<style${attrs({ element, ...style })}/>`);
-  const open = attrs({ template: slide.template, asset: slide.assetId, ...slide.colors });
+  const open = attrs({ id: slide.id, template: slide.template, asset: slide.assetId, ...slide.colors });
   return `<slide${open}>${[...fields, ...styles].join("")}</slide>`;
 }
 
