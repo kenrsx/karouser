@@ -4,7 +4,7 @@ import { root, send } from "./api.ts";
 
 export type Ai = { provider: "anthropic" | "openai"; baseUrl: string; model: string; hasKey: boolean };
 export type Tools = {
-  search: { service: "off" | "claude" | "tavily" | "brave" | "searxng"; baseUrl: string; readPages: boolean; hasKey: boolean };
+  search: { service: "off" | "claude" | "tavily" | "brave"; baseUrl: string; readPages: boolean; hasKey: boolean };
   image: { enabled: boolean; baseUrl: string; model: string; size: string; hasKey: boolean };
   check: { enabled: boolean; screenshots: boolean; rounds: number };
 };

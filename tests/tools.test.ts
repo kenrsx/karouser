@@ -31,7 +31,7 @@ beforeAll(async () => {
       const asked = body.messages.some((m: any) => m.role === "tool");
       const message = asked
         ? { content: "Answer" }
-        : { tool_calls: [{ index: 0, id: "c1", function: { name: "web_search", arguments: '{"query":"cats"}' } }] };
+        : { tool_calls: [{ index: 0, id: "c1", extra_content: { google: { thought_signature: "sig" } }, function: { name: "web_search", arguments: '{"query":"cats"}' } }] };
       return response.end(JSON.stringify({ choices: [{ message, finish_reason: "stop" }] }));
     }
     // Claude: first a tool call, then the answer.
@@ -66,7 +66,7 @@ it("never opens an address on this computer or its network", async () => {
   }
 });
 
-const searching = () => ({ ...DEFAULT_TOOLS, search: { service: "searxng" as const, baseUrl: url, readPages: true, apiKey: "" } });
+const searching = () => ({ ...DEFAULT_TOOLS, search: { service: "tavily" as const, baseUrl: url, readPages: true, apiKey: "search-key" } });
 
 it("reads only pages that a search returned or the prompt named", async () => {
   const [search, read] = researchTools(searching(), "Look at https://named.test/x", undefined, async (u) => `read ${u}`);
@@ -85,6 +85,7 @@ it("runs the model's tool calls, on both kinds of service", async () => {
     expect(await askAi(root, "hi", { tools: [spy] }), provider).toBe("Answer");
     expect(queries, provider).toEqual(["cats"]);
     expect(JSON.stringify(bodies.at(-1)!.messages), provider).toContain("Result");
+    if (provider === "openai") expect(JSON.stringify(bodies.at(-1)!.messages)).toContain('"thought_signature":"sig"');
   }
 });
 

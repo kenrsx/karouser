@@ -136,7 +136,8 @@ async function askClaude(ai: Stored, prompt: string, { claudeSearch, tools = [],
   throw new AiError("The model kept working without finishing");
 }
 
-type Call = { id: string; type: "function"; function: { name: string; arguments: string } };
+// Some services attach their own data to a call (Gemini: a signature) and reject the follow-up without it.
+type Call = { id: string; type: "function"; function: { name: string; arguments: string }; extra_content?: unknown };
 type Part = { content?: string | null; tool_calls?: (Partial<Call> & { index?: number })[] };
 type Chunk = { choices?: { delta?: Part; message?: Part; finish_reason?: string | null }[]; error?: { message?: string } };
 
@@ -164,6 +165,7 @@ async function complete(ai: Stored, body: object, signal?: AbortSignal): Promise
     part?.tool_calls?.forEach((piece, i) => {
       const call = (calls[piece.index ?? i] ??= { id: "", type: "function", function: { name: "", arguments: "" } });
       call.id ||= piece.id ?? `call_${piece.index ?? i}`;
+      if (piece.extra_content) call.extra_content = piece.extra_content;
       call.function.name += piece.function?.name ?? "";
       call.function.arguments += piece.function?.arguments ?? "";
     });

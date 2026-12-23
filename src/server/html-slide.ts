@@ -82,7 +82,7 @@ export function sanitizeSvg(svg: string): string {
   });
   try {
     // Parsed as inline SVG, which keeps names like viewBox, then written back out as XML.
-    const body = purify.sanitize(svg.replace(/^\uFEFF/, "").replace(/<\?xml[\s\S]*?\?>|<!DOCTYPE[^>]*>/gi, "").trim(), {
+    const body = purify.sanitize(svg.replace(/^\uFEFF/, "").replace(/<\?xml[\s\S]*?\?>|<!DOCTYPE[^>[]*(\[[\s\S]*?\]\s*)?>/gi, "").trim(), {
       USE_PROFILES: { svg: true, svgFilters: true },
       ADD_TAGS: ["use"],
       ADD_ATTR: ["xmlns"],

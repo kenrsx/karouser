@@ -32,14 +32,21 @@ export function inspectImage(bytes: Uint8Array): { type: "png" | "jpg" | "webp";
   return { type, width, height };
 }
 
+// Design tools put a declaration, comments and a DOCTYPE (sometimes with its own [ ] block) before the drawing.
 const isSvg = (bytes: Uint8Array) => {
-  const head = new TextDecoder().decode(bytes.slice(0, 1000)).replace(/^\uFEFF/, "").trimStart();
-  return /^(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE svg[^>]*>\s*)?<svg[\s>]/i.test(head);
+  const head = new TextDecoder().decode(bytes.slice(0, 64 * 1024)).replace(/^\uFEFF/, "");
+  return /^(\s|<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE\s+svg[^>[]*(\[[\s\S]*?\]\s*)?>)*<svg[\s>]/i.test(head);
 };
 
 /** A picture for slides: PNG, JPEG, WebP, or an SVG, which is stored cleaned. */
 export function inspectAsset(bytes: Uint8Array): { type: "png" | "jpg" | "webp" | "svg"; width: number; height: number; bytes: Uint8Array } {
-  if (!isSvg(bytes)) return { ...inspectImage(bytes), bytes };
+  if (!isSvg(bytes)) {
+    try {
+      return { ...inspectImage(bytes), bytes };
+    } catch (error) {
+      throw new UploadError((error as Error).message.replace("PNG, JPEG and WebP", "PNG, JPEG, WebP and SVG"));
+    }
+  }
   if (bytes.length > MAX_UPLOAD_BYTES) throw new UploadError("The image is larger than 10 MB");
   const clean = new TextEncoder().encode(sanitizeSvg(new TextDecoder().decode(bytes)));
   let size: { width?: number; height?: number } = {};

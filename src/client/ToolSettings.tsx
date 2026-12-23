@@ -7,11 +7,11 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
-import { type Tools, useTools } from "./ai.ts";
+import { type Tools, useAi, useTools } from "./ai.ts";
 import { root } from "./api.ts";
 import { ErrorText, Pick, TextField } from "./shared.tsx";
 
-const SEARCH_URLS = { off: "", claude: "", tavily: "https://api.tavily.com", brave: "https://api.search.brave.com", searxng: "http://localhost:8080" };
+const SEARCH_URLS = { off: "", claude: "", tavily: "https://api.tavily.com", brave: "https://api.search.brave.com" };
 
 function KeyField(props: { id: string; label: string; saved: boolean; value: string; onChange: (v: string) => void }) {
   return (
@@ -40,6 +40,7 @@ function Toggle({ label, checked, onChange }: { label: string; checked: boolean;
 
 function Form({ saved }: { saved: Tools }) {
   const queryClient = useQueryClient();
+  const provider = useAi().data?.provider;
   const [value, setValue] = useState(saved);
   const [keys, setKeys] = useState({ search: "", image: "" });
   const save = useMutation({
@@ -73,15 +74,18 @@ function Form({ saved }: { saved: Tools }) {
       <Pick
         label="Search with"
         value={search.service}
-        options={[["claude", "Claude's own search (Claude only)"], ["tavily", "Tavily"], ["brave", "Brave Search"], ["searxng", "SearXNG (your own)"], ["off", "No search"]]}
+        options={[["claude", "Claude's own search (Claude only)"], ["tavily", "Tavily (simplest, free key)"], ["brave", "Brave Search"], ["off", "No search"]]}
         onChange={(service) => setSearch({ service: service as Tools["search"]["service"], baseUrl: SEARCH_URLS[service as keyof typeof SEARCH_URLS] })}
       />
+      {search.service === "claude" && provider === "openai" && (
+        <p className="text-sm text-destructive">
+          Your text model is not Claude, so research runs without any search. Pick Tavily or Brave.
+        </p>
+      )}
       {external && (
         <>
           <TextField label="Search address" rows={1} value={search.baseUrl} onChange={(baseUrl) => setSearch({ baseUrl })} />
-          {search.service !== "searxng" && (
-            <KeyField id="search-key" label="Search API key" saved={search.hasKey} value={keys.search} onChange={(v) => { setKeys({ ...keys, search: v }); save.reset(); }} />
-          )}
+          <KeyField id="search-key" label="Search API key" saved={search.hasKey} value={keys.search} onChange={(v) => { setKeys({ ...keys, search: v }); save.reset(); }} />
           <Toggle label="Let the AI open the pages it finds" checked={search.readPages} onChange={(readPages) => setSearch({ readPages })} />
           <p className="text-sm text-muted-foreground">The model must support tools. Search words are sent to this service.</p>
         </>

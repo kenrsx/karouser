@@ -16,12 +16,11 @@ export const SEARCH_SERVICES = {
   claude: "",
   tavily: "https://api.tavily.com",
   brave: "https://api.search.brave.com",
-  searxng: "http://localhost:8080",
 } as const;
 
 const settings = z.object({
   search: z.object({
-    service: z.enum(["off", "claude", "tavily", "brave", "searxng"]),
+    service: z.enum(["off", "claude", "tavily", "brave"]),
     baseUrl: url,
     readPages: z.boolean(),
     apiKey: key.default(""),
@@ -88,9 +87,7 @@ async function search({ search: config }: ToolSettings, query: string, signal?: 
   const request: [string, RequestInit] =
     service === "tavily"
       ? [`${baseUrl}/search`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` }, body: JSON.stringify({ query, max_results: 6 }) }]
-      : service === "brave"
-        ? [`${baseUrl}/res/v1/web/search?count=6&q=${encodeURIComponent(query)}`, { headers: { Accept: "application/json", "X-Subscription-Token": apiKey } }]
-        : [`${baseUrl}/search?format=json&q=${encodeURIComponent(query)}`, {}];
+      : [`${baseUrl}/res/v1/web/search?count=6&q=${encodeURIComponent(query)}`, { headers: { Accept: "application/json", "X-Subscription-Token": apiKey } }];
   const response = await fetch(request[0], { ...request[1], redirect: "error", signal });
   if (!response.ok) throw new Error(`The search service answered ${response.status}`);
   type Result = { title?: string; url?: string; content?: string; description?: string };
@@ -148,7 +145,14 @@ export async function generateImage(workspace: string, prompt: string, ratio: st
     const response = await fetch(`${image.baseUrl}/images/generations`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...(image.apiKey ? { Authorization: `Bearer ${image.apiKey}` } : {}) },
-      body: JSON.stringify({ model: image.model, prompt, n: 1, size: image.size || sizeFor(ratio) }),
+      body: JSON.stringify({
+        model: image.model,
+        prompt,
+        n: 1,
+        size: image.size || sizeFor(ratio),
+        // Google's endpoint needs to be asked for the bytes; OpenAI's newer models refuse the field.
+        ...(new URL(image.baseUrl).hostname === "generativelanguage.googleapis.com" ? { response_format: "b64_json" } : {}),
+      }),
       redirect: "error",
       signal,
     });

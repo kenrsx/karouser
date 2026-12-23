@@ -4,15 +4,21 @@ A local-first planner, drafter and builder for Instagram carousels and X/Threads
 
 It does not publish anything and does not fetch numbers from any platform. You post by hand and type the numbers in.
 
-## Run it
+## Install
 
-Needs Node 24 or newer.
+You need [Node](https://nodejs.org) 24 or newer (check with `node --version`) and [Git](https://git-scm.com).
 
 ```sh
+git clone https://github.com/kenrsx/karouser.git
+cd karouser
 npm install
-npm run setup    # downloads Chromium, used to export slides
-npm start        # http://127.0.0.1:4747
+npm run setup    # downloads the Chromium that exports and checks slides
+npm start        # then open http://127.0.0.1:4747
 ```
+
+Leave the terminal open while you use the app, and press Ctrl+C to stop it. To update later: `git pull`, `npm install`, `npm start`.
+
+If exporting fails on Linux because system libraries are missing, run `npx playwright install-deps chromium` (it asks for your password).
 
 Everything else happens in the browser. You never need to edit a file.
 
@@ -23,6 +29,19 @@ Everything else happens in the browser. You never need to edit a file.
 | `npm run sample` | Create a sample post in both sizes and export the PNGs |
 | `npm test` | Run the tests (needs `npm run setup` first) |
 | `npm run typecheck` | Check types |
+
+## Your first post
+
+No account or key is needed for this.
+
+1. Create your company, then open **Settings**.
+2. **Setup** tab: copy the setup prompt, paste it into any AI chat, answer its questions, and paste its final answer back. Or fill in the **Company**, **Brand**, **Copywriting** and **Accounts** tabs yourself.
+3. Add your pictures under **Assets**, each with a short description.
+4. Create a post: type a title and press **Create and open**.
+5. For each step (expansion, research, brief, build): press **Copy prompt**, paste it into your AI chat, paste the reply back, press **Read reply**, check the preview and accept it.
+6. If the brief asks for pictures, upload, pick or skip each one before building.
+7. To change the result, click an element on the slide, write a comment and press **Copy revision prompt**. Paste the reply back as before.
+8. In the export step, press **Render PNGs**, then **Download ZIP**. Post it yourself, then **Mark done**.
 
 ## What you can do
 
@@ -54,21 +73,58 @@ workspace/companies/<company>/   brand, assets, cards, drafts, accounts, plans, 
 - Deleting a post moves it to the company's `trash/` folder. The app offers Undo straight after; later, move the folder back into `drafts/`.
 - A workspace from an earlier version is moved into one company on first start. A full backup is made next to it first.
 
-## Your own API key (optional)
+## Automate it (optional)
 
-Under **Settings, Automation (BYOK)**, choose Claude or any OpenAI-compatible service (OpenAI, OpenRouter, Groq, Ollama and so on) and enter the base URL, model and key. Each post then gets **Run everything with AI**, which writes and accepts every missing step up to the built slides. Each step also gets its own **Generate with AI**, which only previews until you accept.
+With your own API key, **Run everything with AI** on a post writes and accepts every missing step up to the built slides, and each step gets **Generate with AI**, which only previews until you accept. Your providers bill you for usage.
 
-On the same page, set up the tools for a run:
+Everything below is set under **Settings, Automation (BYOK)**. Only the text model is required.
 
-| Tool | What it does |
-|---|---|
-| Web search | Research searches the web: Claude's own search, or Tavily, Brave or your SearXNG, where the model can also open the pages found. |
-| Image generation | Makes the pictures the brief asks for, using its own base URL, key and model (an OpenAI-style images endpoint). Logos, screenshots and photos of real things are never generated. |
-| Self-check | Renders the built slides, and has the AI fix text that does not fit or is too small. It can also send pictures of the slides to a model that sees images. |
+### 1. Text model
 
-- Usage is billed by your providers.
-- Nobody checks the research. Open the links before you post.
-- Keys are stored unencrypted in `workspace/ai.json` and `workspace/tools.json` (readable by your user only), are never sent back to the browser, and are dropped if you change the address.
+Choose the service, fill in the fields, press **Save**, then **Test**.
+
+| Service | Choose | Base URL | Model | Key from |
+|---|---|---|---|---|
+| Claude | Claude | `https://api.anthropic.com` | `claude-opus-5-6` | [Claude Console](https://platform.claude.com) |
+| Gemini | OpenAI-compatible | `https://generativelanguage.googleapis.com/v1beta/openai` | its exact name, such as `gemini-3.8-flash` | [Google AI Studio](https://aistudio.google.com) |
+| OpenAI | OpenAI-compatible | `https://api.openai.com/v1` | the model's exact name | [OpenAI](https://platform.openai.com) |
+| Ollama (free, on your computer) | OpenAI-compatible | `http://localhost:11434/v1` | a model you have pulled | none, leave empty |
+
+Other OpenAI-compatible services (OpenRouter, Groq, LM Studio and so on) work the same way with their own base URL.
+
+For **Ollama**: install it from [ollama.com](https://ollama.com/download), then run `ollama pull <model>`. Pick a model that supports tools if you want search. Small local models often fail to return the format the app needs.
+
+### 2. Web search (for research)
+
+With **Claude**, leave it on **Claude's own search**. Nothing else to do.
+
+With any other model, use **Tavily**. There is nothing to install:
+
+1. Sign up at [app.tavily.com](https://app.tavily.com) and copy your API key. Its free plan gave 1,000 credits a month with no card when this was written.
+2. In **Search with**, pick **Tavily**. Paste the key into **Search API key**.
+3. Press **Save tools**.
+
+**Brave Search** works the same way, with a key from the [Brave API dashboard](https://api-dashboard.search.brave.com). Check its pricing there.
+
+Leave **Let the AI open the pages it finds** ticked so research can read the sources. The AI can only open pages that a search found or your prompt named. Nobody checks its research, so open the links before you post.
+
+### 3. Image generation
+
+Without it, you upload the pictures a brief asks for, or they are skipped.
+
+1. Tick **Make the pictures the brief asks for**.
+2. Enter the image service's base URL, model and key. It is separate from the text model and needs an OpenAI-style images endpoint. For Gemini, use the base URL and key above with `gemini-2.5-flash-image`.
+3. Press **Save tools**.
+
+Logos, screenshots and photos of real things are never generated.
+
+### 4. Self-check of slides
+
+On by default, and it only needs the Chromium from `npm run setup`. After building, it renders the slides and has the AI fix text that does not fit or is too small. Tick the screenshots option to also send pictures of the slides, if your model can see images. That costs more.
+
+### Where keys are kept
+
+In `workspace/ai.json` and `workspace/tools.json`, unencrypted and readable by your user only. They are never sent back to the browser, and are dropped if you change the address.
 
 ## Skills
 
