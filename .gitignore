@@ -1,0 +1,8 @@
+node_modules/
+dist/
+# Your content lives here. Never commit it by accident.
+workspace/
+.env
+.env.*
+*.log
+.DS_Store

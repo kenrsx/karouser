@@ -1,0 +1,25 @@
+{
+  "title": "Five hook mistakes",
+  "idea": "Common mistakes in the first slide of a carousel",
+  "language": "Indonesian",
+  "slides": [
+    {
+      "id": "s1",
+      "template": "cover",
+      "fields": {
+        "headline": "5 kesalahan hook yang bikin orang lewat begitu saja",
+        "subhead": "Dan cara memperbaikinya sebelum kamu posting lagi"
+      }
+    },
+    {
+      "id": "s2",
+      "template": "text",
+      "fields": {
+        "title": "1. Terlalu umum",
+        "body": "\"Tips marketing\" tidak memberi alasan untuk berhenti scroll.\n\nSebutkan siapa pembacanya dan masalah apa yang kamu selesaikan. Contoh: \"Iklanmu ramai dilihat, tapi sepi chat?\""
+      }
+    }
+  ],
+  "caption": "Slide pertama menentukan apakah slide kedua dibaca. Simpan dulu, lalu cek hook terakhirmu.",
+  "hashtags": ["kontenmarketing", "carousel"]
+}
