@@ -3,8 +3,8 @@ import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 import { getRequestListener } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
-import { createApp } from "./app.ts";
-import { initWorkspace } from "./workspace.ts";
+import { mkdir } from "node:fs/promises";
+import { createWorkspaceApp } from "./app.ts";
 
 const HOST = "127.0.0.1";
 const project = fileURLToPath(new URL("../..", import.meta.url));
@@ -18,8 +18,8 @@ export function isAllowed(request: Pick<IncomingMessage, "headers">, port: numbe
 }
 
 export async function startServer(options: { root: string; port: number; dev?: boolean }) {
-  await initWorkspace(options.root);
-  const app = createApp(options.root);
+  await mkdir(options.root, { recursive: true });
+  const app = createWorkspaceApp(options.root);
   const server = createServer();
   let port = options.port;
 
@@ -33,6 +33,7 @@ export async function startServer(options: { root: string; port: number; dev?: b
     });
   } else {
     const dist = `${project}/dist/client`;
+    // A company page address such as /c/acme/drafts/x is a client route.
     app.get("*", serveStatic({ root: dist }));
     app.get("*", serveStatic({ root: dist, path: "index.html" }));
   }
@@ -41,7 +42,7 @@ export async function startServer(options: { root: string; port: number; dev?: b
   server.on("request", (request, response) => {
     if (!isAllowed(request, port)) {
       response.writeHead(403).end("Forbidden");
-    } else if (vite && !/^\/(api|render|fonts)\//.test(request.url ?? "")) {
+    } else if (vite && !/^\/(api\/|c\/[^/]+\/(api|render|fonts|asset-files|brand-files|draft-files|avatars)\/)/.test(request.url ?? "")) {
       vite.middlewares(request, response);
     } else {
       void hono(request, response);

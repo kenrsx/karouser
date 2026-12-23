@@ -1,8 +1,8 @@
 # Karouser
 
-A local-first planner, drafter and builder for Instagram carousels. It calls **no AI API**: the app writes a prompt, you paste it into any AI chat, you paste the reply back, and the app turns it into slides and a caption.
+A local-first planner, drafter and builder for Instagram carousels and X/Threads text posts. It calls **no AI API**: the app writes a prompt, you paste it into any AI chat, you paste the reply back, and the app turns it into a post.
 
-> **Early development.** Only milestone 1 of [the build spec](karouser-build-spec.md) is done: the workspace, the data schemas, and PNG export of the `cover` and `text` templates from a sample draft. The prompt and paste workflow is not built yet.
+It does not publish anything and does not fetch numbers from any platform. You post by hand and type the numbers in.
 
 ## Run it
 
@@ -11,22 +11,57 @@ Needs Node 24 or newer.
 ```sh
 npm install
 npm run setup    # downloads Chromium, used to export slides
-npm run dev      # http://127.0.0.1:4747
+npm start        # http://127.0.0.1:4747
 ```
+
+Everything else happens in the browser. You never need to edit a file.
 
 | Command | What it does |
 |---|---|
-| `npm start` | Build the client and run without dev tooling |
-| `npm run sample` | Create a sample draft in both sizes and export the PNGs |
+| `npm start` | Build the app and run it |
+| `npm run dev` | Run with live reload, for working on Karouser |
+| `npm run sample` | Create a sample post in both sizes and export the PNGs |
 | `npm test` | Run the tests (needs `npm run setup` first) |
 | `npm run typecheck` | Check types |
 
+## What you can do
+
+- **Companies:** several, each with its own brand, assets, accounts and posts.
+- **Setup by interview:** copy one prompt, let the AI ask you questions, paste its answer back.
+- **Brand:** any number of colors, any [Google Fonts](https://fonts.google.com) family or your own font file, a logo, voice and copywriting rules, decision cards.
+- **Assets:** pictures with a description. The AI only ever sees the description.
+- **A post, step by step:** idea, expansion, research, brief, asset requests, build. Each step is a prompt to copy and a reply to paste; nothing is saved until you accept it.
+- **Slides:** six templates, or HTML written by the AI (scripts and outside links are removed).
+- **Text posts:** single or threads, counted the way X and Threads count.
+- **Revise:** click any element, each with its own id, comment on a slide or the whole post, then copy one prompt.
+- **Export:** PNGs or text in a ZIP.
+- **Organise:** list and feed preview, filters and saved views, calendar with `.ics` export, content plan.
+- **Learn:** record where and when you posted, type in the numbers, compare decision cards, and ask your AI to explain a report whose numbers the app calculated.
+- **Advanced:** rewrite any prompt, per company.
+
+Delete a post from its three-dots menu or by right-clicking it.
+
 ## Your data
 
-Everything is stored as plain JSON, Markdown and PNG files in `./workspace`, which git ignores. Set `KAROUSER_WORKSPACE` to use another folder (one brand per folder), and `PORT` to change the port.
+Plain JSON, Markdown and image files in `./workspace`, which git ignores. Set `KAROUSER_WORKSPACE` to use another folder and `PORT` to change the port.
+
+```
+workspace/companies/<company>/   brand, assets, cards, drafts, accounts, plans, reports, trash
+```
+
+- Deleting a post moves it to the company's `trash/` folder. The app offers Undo straight after; later, move the folder back into `drafts/`.
+- A workspace from an earlier version is moved into one company on first start. A full backup is made next to it first.
+
+## Privacy and security
 
 The server listens on `127.0.0.1` only and rejects requests with an unexpected `Host` or `Origin`. It has no login, so do not expose it to a network.
 
+The only request the server makes to the internet is downloading a font you ask for by name from Google Fonts. What you paste into an AI chat is up to you: prompts contain your company description, rules and asset descriptions.
+
+## Contributing
+
+The code is TypeScript: `src/shared` (schemas and rules), `src/server` (Hono), `src/client` (React), `src/templates` (slides). The default prompts are plain Markdown in [`prompts/`](prompts). The original plans are [the build spec](karouser-build-spec.md) and [revision 2](karouser-v2-revision-spec%281%29.md).
+
 ## Licence
 
-[MIT](LICENSE). The bundled fonts, Inter and Fraunces, come from [Fontsource](https://fontsource.org) under the SIL Open Font License.
+[MIT](LICENSE). The app UI uses [shadcn/ui](https://ui.shadcn.com) components (MIT). The bundled fonts, Inter, Fraunces and Geist, come from [Fontsource](https://fontsource.org) under the SIL Open Font License. Character counting for X uses [twitter-text](https://github.com/twitter/twitter-text) (Apache 2.0).

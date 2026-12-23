@@ -1,0 +1,15 @@
+```xml
+<karouser kind="research" version="1" request_id="r-sample">
+  <finding id="f1" confidence="low">
+    <claim><![CDATA[Contoh temuan: pembaca memutuskan dalam hitungan detik]]></claim>
+    <detail><![CDATA[Data contoh untuk tes, bukan hasil riset.]]></detail>
+    <source url="https://example.com/study"><![CDATA[Halaman contoh]]></source>
+  </finding>
+  <finding id="f2" confidence="low">
+    <claim><![CDATA[Contoh temuan tanpa sumber]]></claim>
+    <detail><![CDATA[Data contoh.]]></detail>
+    <source url=""></source>
+  </finding>
+  <gap><![CDATA[Angka pasti belum bisa dipastikan]]></gap>
+</karouser>
+```

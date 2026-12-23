@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createDraft, draftDir, listDrafts, slugify } from "../src/server/drafts.ts";
 import { inside, writeJson } from "../src/server/files.ts";
 import { initWorkspace, readBrand, readConfig } from "../src/server/workspace.ts";
-import { brandSchema, draftSchema } from "../src/shared/schemas.ts";
+import { brandSchema, draftShape } from "../src/shared/schemas.ts";
 
 let root: string;
 beforeEach(async () => {
@@ -17,7 +17,7 @@ afterEach(() => rm(root, { recursive: true, force: true }));
 describe("workspace", () => {
   it("starts with valid defaults", async () => {
     expect((await readConfig(root)).language).toBe("Indonesian");
-    expect((await readBrand(root)).fonts.body).toBe("inter");
+    expect((await readBrand(root)).fonts.body).toBe("Inter");
   });
 
   it("never overwrites a file you edited", async () => {
@@ -64,7 +64,7 @@ describe("drafts and schemas", () => {
   });
 
   it("rejects an unknown size and CSS in brand colors", () => {
-    expect(draftSchema.shape.size.safeParse("1080x1920").success).toBe(false);
+    expect(draftShape.size.safeParse("1080x1920").success).toBe(false);
     expect(brandSchema.safeParse({ colors: { text: "red;}body{display:none" } }).success).toBe(false);
   });
 });

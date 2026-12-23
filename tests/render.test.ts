@@ -62,8 +62,8 @@ describe.each(SIZES)("render %s", (size) => {
           boxes: [...document.querySelectorAll("h1, .content p")].map((e) => e.getBoundingClientRect().toJSON()),
         };
       });
-      expect(fonts).toContain("Fraunces Variable");
-      expect(fonts).toContain("Inter Variable");
+      expect(fonts).toContain("Fraunces");
+      expect(fonts).toContain("Inter");
       const trim = Math.max(0, width - (height * 3) / 4) / 2;
       for (const box of boxes) {
         expect(box.left).toBeGreaterThanOrEqual(trim + 80);

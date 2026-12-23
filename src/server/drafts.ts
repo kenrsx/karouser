@@ -1,9 +1,11 @@
 import { randomBytes } from "node:crypto";
-import { mkdir, readdir } from "node:fs/promises";
+import { cp, mkdir, readdir, rename, rm } from "node:fs/promises";
+import { localDay } from "../shared/dates.ts";
 import { type Draft, draftSchema } from "../shared/schemas.ts";
 import { InvalidFileError, inside, readJson, writeJson } from "./files.ts";
+import { withLock } from "./lock.ts";
 
-const DRAFT_ID = /^\d{4}-\d{2}-\d{2}-[a-z0-9-]{1,60}$/;
+export const DRAFT_ID = /^\d{4}-\d{2}-\d{2}-[a-z0-9-]{1,60}$/;
 
 export class NotFoundError extends Error {}
 
@@ -61,30 +63,74 @@ export async function saveDraft(root: string, draft: Draft): Promise<void> {
 }
 
 export type NewDraft = Pick<Draft, "title" | "idea" | "size" | "language"> &
-  Partial<Pick<Draft, "status" | "slides" | "caption" | "hashtags">>;
+  Partial<
+    Pick<Draft, "status" | "format" | "platform" | "slides" | "caption" | "hashtags" | "scheduledFor" | "decisions" | "planId" | "sourceId" | "expansion" | "research" | "brief">
+  >;
+
+async function newId(title: string): Promise<string> {
+  return `${localDay()}-${slugify(title)}-${randomBytes(2).toString("hex")}`;
+}
 
 /** The folder name is chosen once, here, and never renamed. */
 export async function createDraft(root: string, input: NewDraft): Promise<Draft> {
-  const now = new Date();
-  const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
-    .map((n) => String(n).padStart(2, "0"))
-    .join("-");
-  const id = `${day}-${slugify(input.title)}-${randomBytes(2).toString("hex")}`;
+  const now = new Date().toISOString();
+  const id = await newId(input.title);
   const draft = draftSchema.parse({
     status: "idea",
     slides: [],
     caption: "",
     hashtags: [],
-    ...input,
-    schemaVersion: 1,
-    id,
     decisions: {},
+    ...input,
+    schemaVersion: 2,
+    id,
     mode: "template",
-    createdAt: now.toISOString(),
-    updatedAt: now.toISOString(),
+    createdAt: now,
+    updatedAt: now,
   });
   await mkdir(inside(root, "drafts"), { recursive: true });
   await mkdir(draftDir(root, id)); // fails on the unlikely id collision instead of overwriting
+  await saveDraft(root, draft);
+  return draft;
+}
+
+/** Moves the post folder to the trash, so a wrong click can be undone. */
+export function trashDraft(root: string, id: string): Promise<void> {
+  const from = draftDir(root, id);
+  return withLock(from, async () => {
+    await mkdir(inside(root, "trash"), { recursive: true });
+    await rename(from, inside(root, "trash", id)).catch((error) => {
+      if (error.code === "ENOENT") throw new NotFoundError("No such post");
+      throw error;
+    });
+  });
+}
+
+export function restoreDraft(root: string, id: string): Promise<void> {
+  const to = draftDir(root, id);
+  return withLock(to, async () => {
+    await rename(inside(root, "trash", id), to).catch((error) => {
+      if (error.code === "ENOENT") throw new NotFoundError("It is no longer in the trash");
+      throw error;
+    });
+  });
+}
+
+/** A copy of a post under a new id, without its publishing history. */
+export async function duplicateDraft(root: string, id: string): Promise<Draft> {
+  const source = await readDraft(root, id);
+  const now = new Date().toISOString();
+  const title = `${source.title} (copy)`.slice(0, 200);
+  const copy = await newId(title);
+  await cp(draftDir(root, id), draftDir(root, copy), { recursive: true, errorOnExist: true, force: false });
+  for (const leftover of ["publications.json", "log", "slides"]) {
+    await rm(inside(draftDir(root, copy), leftover), { recursive: true, force: true });
+  }
+  const draft: Draft = { ...source, id: copy, title, createdAt: now, updatedAt: now, sourceId: id };
+  delete draft.renderedAt;
+  delete draft.planId;
+  delete draft.scheduledFor;
+  if (draft.status === "done") draft.status = "draft";
   await saveDraft(root, draft);
   return draft;
 }

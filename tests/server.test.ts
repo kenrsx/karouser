@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
@@ -17,7 +18,7 @@ afterAll(async () => {
 });
 
 // node:http, because fetch() does not let a caller set Host.
-const status = (headers: Record<string, string | undefined>, url = "/api/drafts") =>
+const status = (headers: Record<string, string | undefined>, url = "/api/companies") =>
   new Promise<number>((resolve, reject) => {
     request({ host: "127.0.0.1", port: server.port, path: url, headers }, (response) => {
       response.resume();
@@ -41,8 +42,19 @@ describe("request guard", () => {
     expect(await status(headers)).toBe(403);
   });
 
-  it("serves only the listed fonts", async () => {
-    expect(await status({}, "/fonts/inter-latin-wght-normal.woff2")).toBe(200);
-    expect(await status({}, "/fonts/..%2F..%2Fpackage.json")).toBe(404);
+  it("serves each company under its own address, and only the listed fonts", async () => {
+    const created = await fetch(`http://127.0.0.1:${server.port}/api/companies`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "Kopi Kita" }),
+    });
+    expect(await created.json()).toMatchObject({ id: "kopi-kita" });
+    expect(await status({}, "/c/kopi-kita/api/posts")).toBe(200);
+    // Opening or reloading a company page must give the web app (when it has been built).
+    if (existsSync("dist/index.html")) expect(await status({}, "/c/kopi-kita/settings")).toBe(200);
+    expect(await status({}, "/c/nobody/api/posts")).toBe(404);
+    expect(await status({ host: "evil.example" }, "/c/kopi-kita/api/posts")).toBe(403);
+    expect(await status({}, "/c/kopi-kita/fonts/inter-latin-wght-normal.woff2")).toBe(200);
+    expect(await status({}, "/c/kopi-kita/fonts/..%2F..%2Fpackage.json")).toBe(404);
   });
 });

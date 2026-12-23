@@ -1,0 +1,15 @@
+```xml
+<karouser kind="brief" version="1" request_id="r-sample">
+  <objective><![CDATA[Membuat pembaca menulis ulang hook mereka]]></objective>
+  <audience><![CDATA[Pemilik usaha kecil]]></audience>
+  <key_message><![CDATA[Hook yang spesifik menghentikan scroll]]></key_message>
+  <outline>
+    <point slide="1" role="cover" findings=""><![CDATA[Pertanyaan tentang iklan yang sepi chat]]></point>
+    <point slide="2" role="isi" findings="f1,f9"><![CDATA[Terlalu umum]]></point>
+    <point slide="3" role="cta" findings=""><![CDATA[Ajak menyimpan]]></point>
+  </outline>
+  <cta><![CDATA[Simpan untuk dicek lagi]]></cta>
+  <visual_direction><![CDATA[Bersih, teks besar]]></visual_direction>
+  <caption_angle><![CDATA[Cerita singkat]]></caption_angle>
+</karouser>
+```

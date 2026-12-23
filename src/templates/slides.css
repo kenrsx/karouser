@@ -9,6 +9,7 @@ html, body { width: var(--width); height: var(--height); overflow: hidden; }
   display: flex;
   flex-direction: column;
   padding: 96px var(--pad-x) 64px;
+  gap: 40px;
   background: var(--color-background);
   color: var(--color-text);
   font-family: var(--font-body);
@@ -20,11 +21,32 @@ html, body { width: var(--width); height: var(--height); overflow: hidden; }
 
 h1, h2 { font-family: var(--font-heading); text-wrap: balance; }
 h1 { font-size: 104px; line-height: 1.05; font-weight: 700; letter-spacing: -0.02em; }
-h2 { font-size: 64px; line-height: 1.15; font-weight: 650; }
+h2 { font-size: 64px; line-height: 1.15; font-weight: 700; }
 
-footer { display: flex; justify-content: space-between; font-size: 30px; opacity: 0.7; white-space: nowrap; }
+footer { display: flex; justify-content: space-between; align-items: center; min-height: 40px; font-size: 30px; white-space: nowrap; }
+footer > * { opacity: 0.7; }
+.who { display: flex; align-items: center; gap: 16px; }
+.logo { height: 48px; max-width: 220px; object-fit: contain; }
 
 .slide--cover p { font-size: 44px; line-height: 1.4; }
 .rule { width: 120px; height: 14px; background: var(--color-accent); }
 
 .slide--text p { font-size: 46px; line-height: 1.5; }
+
+ol { list-style: none; display: flex; flex-direction: column; gap: 32px; white-space: normal; }
+li { display: flex; gap: 28px; font-size: 42px; line-height: 1.4; }
+li b { flex: none; width: 1.5em; color: var(--color-accent); font-family: var(--font-heading); }
+
+.slide--big-number h1 { font-size: 240px; color: var(--color-accent); line-height: 1; }
+.slide--big-number h2 { font-size: 56px; }
+.slide--big-number p { font-size: 40px; line-height: 1.45; }
+
+.quote-mark { font-family: var(--font-heading); font-size: 240px; line-height: 0.8; height: 130px; color: var(--color-accent); }
+.slide--quote h2 { font-weight: 500; line-height: 1.3; }
+.slide--quote p { font-size: 36px; }
+
+.button { align-self: flex-start; padding: 32px 56px; border-radius: 999px; background: var(--color-accent); color: var(--color-accent-text); font-size: 44px; font-weight: 700; }
+
+/* The picture takes the space the text leaves, and the text never shrinks. */
+.content > :not(.picture) { flex-shrink: 0; }
+.picture { flex: 1 1 0; min-height: 240px; width: 100%; object-fit: cover; border-radius: 16px; }

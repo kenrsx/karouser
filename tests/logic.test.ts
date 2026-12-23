@@ -1,0 +1,94 @@
+import { describe, expect, it } from "vitest";
+import { cleanCss, sanitizeHtml } from "../src/server/html-slide.ts";
+import { matches, sortPosts } from "../src/shared/filters.ts";
+import { cardResults, measurements } from "../src/shared/insights.ts";
+import { makeSlots, planDates, spreadPillars } from "../src/shared/plan.ts";
+import type { Post } from "../src/shared/posts.ts";
+import { type Channel, configSchema, draftSchema, type Publication } from "../src/shared/schemas.ts";
+import { STARTER_CARDS } from "../src/shared/starter-cards.ts";
+
+const config = configSchema.parse({});
+const post = (n: number, extra: Partial<Post> = {}): Post => ({
+  ...draftSchema.parse({
+    schemaVersion: 2, id: `2026-12-0${n}-p-000${n}`, title: `Post ${n}`, status: "draft", size: "1080x1350",
+    language: "en", idea: "", decisions: {}, mode: "template", slides: [], caption: "", hashtags: [],
+    createdAt: `2026-12-0${n}T00:00:00.000Z`, updatedAt: `2026-12-0${n}T00:00:00.000Z`,
+  }),
+  publications: [],
+  ...extra,
+});
+const published = (saves: number, age = 7): Publication => ({
+  id: "pub-1",
+  channelId: "ig",
+  postedAt: "2026-12-01T12:00:00.000Z",
+  snapshots: [{ asOf: `2026-12-${String(1 + age).padStart(2, "0")}`, values: { reach: 100, saves, shares: 0 } }],
+});
+const channel: Channel = { id: "ig", platform: "instagram", username: "u", name: "", description: "", metrics: ["reach"] };
+const context = { today: "2026-12-23", limits: config.limits, channels: new Map([["ig", "instagram"]]) };
+const match = (p: Post, query: string) => matches(p, new URLSearchParams(query), context);
+
+describe("filters", () => {
+  const planned = post(1, { scheduledFor: "2026-12-24", format: "carousel", platform: "instagram", decisions: { hook: "question" } });
+  const posted = post(2, { publications: [published(1)] });
+
+  it("combines choices with OR and filters with AND", () => {
+    expect(match(planned, "planned=week,none&format=carousel")).toBe(true);
+    expect(match(planned, "planned=week&format=text")).toBe(false);
+    expect(match(planned, "card.hook=question,story")).toBe(true);
+    expect(match(posted, "card.hook=none")).toBe(true);
+    expect(match(planned, "platform=instagram&posting=not-posted")).toBe(true);
+    expect(match(posted, "posting=posted&posted=custom&postedFrom=2026-12-01&postedTo=2026-12-01")).toBe(true);
+    expect(match(posted, "account=other")).toBe(false);
+    expect(match(planned, "q=post 1")).toBe(true);
+  });
+
+  it("finds posted posts whose numbers are missing", () => {
+    const bare = post(3, { publications: [{ ...published(1), snapshots: [] }] });
+    expect(match(bare, "attention=numbers")).toBe(true);
+    expect(match(posted, "attention=numbers")).toBe(false);
+  });
+
+  it("puts posts without a date last", () => {
+    expect(sortPosts([post(3), planned], "planned").map((p) => p.title)).toEqual(["Post 1", "Post 3"]);
+  });
+});
+
+describe("insights", () => {
+  const made = (saves: number[], option: string) =>
+    saves.map((s, i) => post(i + 1, { id: `${option}-${i}`, decisions: { hook: option }, publications: [published(s)] }));
+  const rank = (posts: Post[]) => cardResults(STARTER_CARDS, measurements(posts, channel, config.insights))[0]!.options;
+
+  it("needs three posts to lead and five on both sides to win", () => {
+    expect(rank(made([9, 9], "question"))[0]!.rank).toBe("not-enough");
+    expect(rank(made([9, 9, 9], "question"))[0]!.rank).toBe("leading");
+    const both = [...made([9, 9, 9, 9, 9], "question"), ...made([2, 2, 2, 2, 2], "number")];
+    expect(rank(both).map((o) => o.rank)).toEqual(["winner", "ranked"]);
+  });
+
+  it("leaves out missing numbers instead of counting zero, and flags odd ages", () => {
+    const missing = post(1, { publications: [{ ...published(1), snapshots: [{ asOf: "2026-12-08", values: { reach: 100 } }] }] });
+    expect(measurements([missing], channel, config.insights)).toEqual([]);
+    expect(measurements([post(2, { publications: [published(1, 2)] })], channel, config.insights)[0]!.flag).toBe("early");
+  });
+});
+
+describe("content plan", () => {
+  it("lays out the chosen weekdays and keeps the pillar mix", () => {
+    const setup = { start: "2026-12-07", end: "2026-12-20", weekdays: [0, 2, 4], mix: { a: 50, b: 50 } };
+    expect(planDates(setup)).toHaveLength(6);
+    expect(makeSlots(setup, ["2026-12-07"])).toHaveLength(5);
+    expect(spreadPillars(6, setup.mix).filter((p) => p === "a")).toHaveLength(3);
+  });
+});
+
+describe("custom HTML slides", () => {
+  it("removes anything that can run or load from elsewhere", () => {
+    const dirty = `<main onclick="x()"><script>x()</script><iframe src="https://e.com"></iframe><img src="https://e.com/a.png"><a href="javascript:x()">a</a><p data-edit="t">ok</p></main>`;
+    const { html, removed } = sanitizeHtml(dirty);
+    for (const bad of ["onclick", "<script", "<iframe", "e.com", "javascript:"]) expect(html).not.toContain(bad);
+    expect(html).toContain('data-edit="t"');
+    expect(removed.length).toBeGreaterThan(0);
+    const css = cleanCss('@import "https://e.com/x.css"; p { background: url(https://e.com/b.png) }').css;
+    expect(css).not.toContain("e.com");
+  });
+});

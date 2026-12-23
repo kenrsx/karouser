@@ -1,0 +1,23 @@
+```xml
+<karouser kind="carousel" version="1" request_id="r-sample">
+  <decisions>
+    <decision group="hook" option="question"/>
+    <decision group="cta" option="save"/>
+  </decisions>
+  <slides>
+    <slide template="cover">
+      <headline><![CDATA[Iklanmu ramai dilihat, tapi sepi chat?]]></headline>
+      <subhead><![CDATA[Mungkin hook-mu terlalu umum]]></subhead>
+    </slide>
+    <slide template="text">
+      <title><![CDATA[Terlalu umum]]></title>
+      <body><![CDATA[Sebut siapa pembacanya & masalah apa yang kamu selesaikan.]]></body>
+    </slide>
+    <slide template="text">
+      <body><![CDATA[Simpan ini, lalu cek hook terakhirmu.]]></body>
+    </slide>
+  </slides>
+  <caption><![CDATA[Hook yang spesifik lebih sulit dilewati.]]></caption>
+  <hashtags><tag>kontenmarketing</tag><tag>carousel</tag></hashtags>
+</karouser>
+```

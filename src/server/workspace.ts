@@ -10,17 +10,19 @@ export function workspaceRoot(): string {
 
 const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 
-/** Creates missing folders and starter files. Existing files are left alone. */
+/** Creates one company's missing folders and starter files. Existing files are left alone. */
 export async function initWorkspace(root: string): Promise<void> {
-  for (const dir of ["brand/files", "assets/files", "cards", "plans", "drafts"]) {
+  for (const dir of ["brand/files", "assets/files", "cards", "plans", "drafts", "channels", "reports"]) {
     await mkdir(inside(root, dir), { recursive: true });
   }
   await createIfMissing(inside(root, "config.json"), json(configSchema.parse({})));
-  await createIfMissing(inside(root, "company.md"), "# Company\n\nWhat you do, your audience, offers and tone.\n");
+  await createIfMissing(inside(root, "company.md"), "");
   await createIfMissing(inside(root, "brand/brand.json"), json(brandSchema.parse({})));
-  await createIfMissing(inside(root, "brand/guide.md"), "# Voice and visual rules\n");
+  await createIfMissing(inside(root, "brand/guide.md"), "");
+  await createIfMissing(inside(root, "brand/copywriting.md"), "");
   await createIfMissing(inside(root, "cards/cards.json"), json(STARTER_CARDS));
   await createIfMissing(inside(root, "assets/assets.json"), json([]));
+  await createIfMissing(inside(root, "channels.json"), json([]));
 }
 
 export const readConfig = (root: string) => readJson(inside(root, "config.json"), configSchema);

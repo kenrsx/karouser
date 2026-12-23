@@ -1,0 +1,17 @@
+Here you go.
+
+```xml
+<karouser kind="expansion" version="1" request_id="r-sample">
+  <angle><![CDATA[Hook gagal karena tidak menyebut siapa dan masalah apa]]></angle>
+  <audience><![CDATA[Pemilik usaha kecil yang membuat konten sendiri]]></audience>
+  <problem><![CDATA[Carousel dilewati di slide pertama]]></problem>
+  <promise><![CDATA[Cara menulis ulang hook dalam 5 menit]]></promise>
+  <key_point><![CDATA[Sebut pembacanya]]></key_point>
+  <key_point><![CDATA[Sebut masalahnya]]></key_point>
+  <hook><![CDATA[Iklanmu ramai dilihat, tapi sepi chat?]]></hook>
+  <hook><![CDATA[5 kesalahan hook yang bikin orang lewat]]></hook>
+  <question><![CDATA[Berapa lama orang menilai sebuah postingan?]]></question>
+  <decision group="hook" option="question"/>
+  <decision group="funnel" option="awareness"/>
+</karouser>
+```
