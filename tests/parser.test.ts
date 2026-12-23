@@ -88,12 +88,18 @@ describe("stage replies", () => {
     ["wrong stage", "brief", (s: string) => s, /needs kind="brief"/],
     ["unknown template", "build", (s: string) => s.replace('template="cover"', 'template="poster"'), /poster/],
     ["unknown field", "build", (s: string) => s.replace(/subhead/g, "tagline"), /Slide 1/],
-    ["unknown option", "build", (s: string) => s.replace('option="save"', 'option="buy"'), /buy/],
     ["long headline", "build", (s: string) => s.replace("Iklanmu", "x".repeat(80)), /limit 70/],
     ["too many tags", "build", (s: string) => s.replace("</hashtags>", "<tag>a</tag>".repeat(5) + "</hashtags>"), /limit 5/],
     ["missing text", "expansion", (s: string) => s.replace(/<angle>.*<\/angle>/, ""), /angle: Required/],
   ] as const)("rejects: %s", async (_name, stage, edit, message) => {
     const source = await sample(stage === "brief" ? "expansion" : stage);
     expect(errorsOf(() => parseReply(stage, edit(source), context))).toMatch(message);
+  });
+
+  it("leaves out a decision card the AI made up", async () => {
+    const reply = (await sample("build")).replace('option="save"', 'option="buy"');
+    const { decisions, warnings } = parseReply("build", reply, context);
+    expect(Object.values(decisions)).not.toContain("buy");
+    expect(warnings.join()).toMatch(/made up a decision card/);
   });
 });

@@ -13,6 +13,7 @@ import { type Channel, type Publication, PLATFORM_LABELS } from "../shared/schem
 import { type CarouselData, isThread } from "../shared/stages.ts";
 import { api, companyUrl, send } from "./api.ts";
 import { useChannels, useRefreshPosts, useSettings } from "./hooks.ts";
+import { InstagramPreview } from "./InstagramPreview.tsx";
 import { SlidePreviews } from "./previews.tsx";
 import { ErrorText, Notice, Pick, TextField, useCopy } from "./shared.tsx";
 
@@ -204,8 +205,14 @@ export function ExportStep({ post }: { post: Post }) {
             </ol>
           ) : (
             <>
-              <SlidePreviews draft={post} slides={post.slides as CarouselData["slides"]} />
-              <p className="whitespace-pre-line">{caption}</p>
+              {post.platform === "x" || post.platform === "threads" ? (
+                <>
+                  <SlidePreviews draft={post} slides={post.slides as CarouselData["slides"]} />
+                  <p className="whitespace-pre-line">{caption}</p>
+                </>
+              ) : (
+                <InstagramPreview draft={post} slides={post.slides as CarouselData["slides"]} caption={post.caption} hashtags={post.hashtags} />
+              )}
             </>
           )}
           <div className="flex flex-wrap gap-2">

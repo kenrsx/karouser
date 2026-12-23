@@ -194,6 +194,17 @@ export function checkDecisions(chosen: Record<string, string>, cards: CardGroup[
   if (errors.length) throw new ReplyError(errors);
 }
 
+/** The cards belong to the user: a group or option the AI made up is left out, not added. */
+export function knownDecisions(chosen: Record<string, string>, cards: CardGroup[], warnings: string[]): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(chosen).filter(([group, option]) => {
+      const known = cards.find((g) => g.id === group)?.options.some((o) => o.id === option);
+      if (!known) warnings.push(`The reply made up a decision card ("${group}: ${option}"). It was left out.`);
+      return known;
+    }),
+  );
+}
+
 const toDecisions = (list: z.output<typeof decisions>) => Object.fromEntries(list.map((d) => [d["@group"], d["@option"]]));
 
 /** Template and limit checks for the build step, for pasted replies and accepted forms alike. */
@@ -467,8 +478,7 @@ export function parseReply<S extends StageId>(stage: S, pasted: string, context:
   const mapped = stageReaders[stage](pasted, context, warnings);
   const schema = stage === "build" ? (context.format === "text" ? threadSchema : carouselSchema) : STAGE_DATA[stage as Exclude<StageId, "build">];
   const data = check(schema as z.ZodType, mapped.data) as StageData[S];
-  const chosen = toDecisions(mapped.decisions ?? []);
-  checkDecisions(chosen, context.cards);
+  const chosen = knownDecisions(toDecisions(mapped.decisions ?? []), context.cards, warnings);
   if (stage === "build") {
     if (context.format === "text") {
       const parts = (data as ThreadData).parts;

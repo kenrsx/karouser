@@ -100,14 +100,18 @@ export function DraftPage() {
             <Button
               key={s}
               size="sm"
-              variant={s === step ? "default" : "outline"}
+              variant={s === step ? "default" : "ghost"}
               disabled={locked}
               title={stage ? (blockedBy(post, stage) ?? undefined) : undefined}
               aria-current={s === step ? "step" : undefined}
               onClick={() => setParams({ step: s })}
             >
+              <span aria-hidden className="flex size-5 items-center justify-center rounded-full border text-xs">
+                {done && !(stage && isStale(post, stage)) ? <CheckIcon /> : STEPS.indexOf(s) + 1}
+              </span>
               {LABELS[s]}
-              {done && (stage && isStale(post, stage) ? " (out of date)" : <CheckIcon data-icon="inline-end" aria-label="done" />)}
+              {done && !(stage && isStale(post, stage)) && <span className="sr-only">done</span>}
+              {done && stage && isStale(post, stage) && " (out of date)"}
             </Button>
           );
         })}

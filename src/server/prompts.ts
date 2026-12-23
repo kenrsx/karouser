@@ -89,7 +89,8 @@ export function describeCards(cards: CardGroup[], chosen: Record<string, string>
       const picked = chosen[group.id];
       return [`- group="${group.id}" (${group.name}): ${picked ? `already chosen: ${picked}` : `suggest one of ${list}`}`];
     });
-  return groups.join("\n") || "(none)";
+  if (!groups.length) return "(none)";
+  return `${groups.join("\n")}\nThese are the only decision cards. Use only the group and option ids listed above, and never invent a new card or option. If none fits, leave that group out.`;
 }
 
 const describePalette = (brand: Brand) =>

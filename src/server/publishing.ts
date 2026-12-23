@@ -37,7 +37,7 @@ import { inspectImage, MIME } from "./images.ts";
 import { withLock } from "./lock.ts";
 import { latestRequestId, log, newRequestId, OTHER_PROMPT } from "./pipeline.ts";
 import { describeCards, fill, loadPrompt } from "./prompts.ts";
-import { checkDecisions, readReply } from "./replies.ts";
+import { knownDecisions, readReply } from "./replies.ts";
 import { readCards, readText, readTexts, saveSettings } from "./settings.ts";
 import { readConfig } from "./workspace.ts";
 
@@ -303,9 +303,9 @@ export async function parsePlan(root: string, id: string, pasted: string) {
   const slots = plan.slots.map((slot) => {
     const answer = value.slot.find((s) => s["@id"] === slot.id);
     if (!answer || slot.locked || slot.draftId) return slot;
-    const decisions = Object.fromEntries(answer.decision.map((d) => [d["@group"], d["@option"]]));
-    if (slot.pillar) decisions.pillar = slot.pillar;
-    checkDecisions(decisions, cards);
+    const answered = Object.fromEntries(answer.decision.map((d) => [d["@group"], d["@option"]]));
+    if (slot.pillar) answered.pillar = slot.pillar;
+    const decisions = knownDecisions(answered, cards, warnings);
     return { ...slot, title: answer.title, idea: answer.idea, goal: answer.goal, decisions };
   });
   const missing = slots.filter((s) => !s.title && !s.draftId).length;

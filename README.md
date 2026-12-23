@@ -37,10 +37,10 @@ No account or key is needed for this.
 1. Create your company, then open **Settings**.
 2. **Setup** tab: copy the setup prompt, paste it into any AI chat, answer its questions, and paste its final answer back. Or fill in the **Company**, **Brand**, **Copywriting** and **Accounts** tabs yourself.
 3. Add your pictures under **Assets**, each with a short description.
-4. Create a post: type a title and press **Create and open**.
+4. Build a **Content plan** to get dates and ideas, or press **New post**, type a title and press **Create and open**. **Home** shows what to do next.
 5. For each step (expansion, research, brief, build): press **Copy prompt**, paste it into your AI chat, paste the reply back, press **Read reply**, check the preview and accept it.
 6. If the brief asks for pictures, upload, pick or skip each one before building.
-7. To change the result, click an element on the slide, write a comment and press **Copy revision prompt**. Paste the reply back as before.
+7. Press **Instagram preview** to see the post as it would look in a feed. To change the result, click an element on the slide, write a comment and press **Copy revision prompt**. Paste the reply back as before.
 8. In the export step, press **Render PNGs**, then **Download ZIP**. Post it yourself, then **Mark done**.
 
 ## What you can do

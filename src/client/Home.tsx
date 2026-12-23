@@ -2,7 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
@@ -38,7 +38,7 @@ const FILTERS: [string, string, [string, string][]][] = [
   ["attention", "Needs attention", Object.entries(ATTENTION)],
 ];
 
-function QuickAdd() {
+export function QuickAdd() {
   const { company = "" } = useParams();
   const navigate = useNavigate();
   const refresh = useRefreshPosts();
@@ -221,7 +221,7 @@ function Feed({ channel, posts }: { channel: Channel; posts: Post[] }) {
   );
 }
 
-export function Home() {
+export function Posts() {
   const { company = "" } = useParams();
   const navigate = useNavigate();
   const refresh = useRefreshPosts();
@@ -231,6 +231,7 @@ export function Home() {
   const [params, setParams] = useSearchParams();
   const [selected, setSelected] = useState<string[]>([]);
   const [date, setDate] = useState("");
+  const [adding, setAdding] = useState(false);
 
   const set = (key: string, value: string) => {
     const next = new URLSearchParams(params);
@@ -282,12 +283,13 @@ export function Home() {
 
   return (
     <main className="flex flex-col gap-4">
-      {!settings.data.company.trim() && (
-        <Notice title="Start here">
-          <Link to="settings?tab=setup">Set up your company with an AI interview</Link>, or fill it in under Settings.
-        </Notice>
-      )}
-      <QuickAdd />
+      <div className="flex items-center justify-between gap-2">
+        <h1 className="text-2xl font-semibold">Posts</h1>
+        <Button aria-expanded={adding} onClick={() => setAdding(!adding)}>
+          New post
+        </Button>
+      </div>
+      {adding && <QuickAdd />}
       <ErrorText error={addSample.error ?? bulk.error} />
       {problems.map((problem) => (
         <Notice key={problem}>{problem}</Notice>
@@ -398,11 +400,16 @@ export function Home() {
         <Empty>
           <EmptyHeader>
             <EmptyTitle>No posts yet</EmptyTitle>
-            <EmptyDescription>Create one above, or look at a sample first.</EmptyDescription>
+            <EmptyDescription>Start with a content plan: it gives you dates and ideas, and each one becomes a post.</EmptyDescription>
           </EmptyHeader>
-          <Button variant="outline" disabled={addSample.isPending} onClick={() => addSample.mutate()}>
-            Add a sample post
-          </Button>
+          <div className="flex flex-wrap justify-center gap-2">
+            <Link to={`/c/${company}/plan`} className={buttonVariants()}>
+              Build your content plan
+            </Link>
+            <Button variant="outline" disabled={addSample.isPending} onClick={() => addSample.mutate()}>
+              Add a sample post
+            </Button>
+          </div>
         </Empty>
       )}
       {posts.length > 0 && shown.length === 0 && <Notice>Nothing matches these filters.</Notice>}
@@ -419,7 +426,7 @@ export function Home() {
                 onCheckedChange={(on) => setSelected(on ? [...picked, post.id] : picked.filter((id) => id !== post.id))}
               />
               <PostContext post={post} className="min-w-0 flex-1">
-                <Link to={`drafts/${post.id}`} className="flex flex-wrap justify-between gap-2 py-3 hover:underline">
+                <Link to={`/c/${company}/drafts/${post.id}`} className="flex flex-wrap justify-between gap-2 py-3 hover:underline">
                   <span className="truncate">{post.title}</span>
                   <span className="flex flex-wrap gap-1">
                     {attention(post, config.limits).map((a) => (

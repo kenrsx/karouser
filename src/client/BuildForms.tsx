@@ -15,6 +15,7 @@ import { isTemplate, slideElements, TEMPLATE_FIELDS } from "../shared/templates.
 import { send } from "./api.ts";
 import { move, replace, StringList, without } from "./forms.tsx";
 import { useAssets, useSettings } from "./hooks.ts";
+import { InstagramPreview } from "./InstagramPreview.tsx";
 import { SlidePreviews } from "./previews.tsx";
 import { allChanges, pointAt, type Revision, RevisionNotes } from "./RevisePicker.tsx";
 import { Notice, Pick, TextField, useCopy } from "./shared.tsx";
@@ -191,6 +192,7 @@ export function CarouselForm(props: { value: CarouselData; onChange: (v: Carouse
   const { value, onChange, draft, limits, revision, action } = props;
   const images = useImages(draft);
   const [viewed, setViewed] = useState(0);
+  const [instagram, setInstagram] = useState(false);
   const index = Math.max(0, Math.min(viewed, value.slides.length - 1));
   const slide = value.slides[index];
   const setSlides = (slides: Slide[], show = index) => {
@@ -224,6 +226,19 @@ export function CarouselForm(props: { value: CarouselData; onChange: (v: Carouse
           </Button>
         </Notice>
       ))}
+      {draft.platform !== "x" && draft.platform !== "threads" && (
+        <div className="flex justify-center gap-1">
+          <Button size="sm" variant={instagram ? "ghost" : "secondary"} aria-pressed={!instagram} onClick={() => setInstagram(false)}>
+            Edit slides
+          </Button>
+          <Button size="sm" variant={instagram ? "secondary" : "ghost"} aria-pressed={instagram} onClick={() => setInstagram(true)}>
+            Instagram preview
+          </Button>
+        </div>
+      )}
+      {instagram && <InstagramPreview draft={draft} slides={value.slides} caption={value.caption} hashtags={value.hashtags} />}
+      {/* Kept mounted, so every slide is still checked for fit. */}
+      <div hidden={instagram}>
       <SlidePreviews
         draft={draft}
         slides={value.slides}
@@ -236,6 +251,7 @@ export function CarouselForm(props: { value: CarouselData; onChange: (v: Carouse
         onSelect={revision && ((target) => pointAt(revision, target))}
         noted={new Set(revision && allChanges(revision.value).flatMap((c) => c.slide ?? []))}
       />
+      </div>
       {revision && <RevisionNotes revision={revision} slides={value.slides} slide={index + 1} images={images} />}
       {action}
       {slide && (
