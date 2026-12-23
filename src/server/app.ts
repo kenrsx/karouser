@@ -1,4 +1,5 @@
 import { type Context, Hono } from "hono";
+import { stream } from "hono/streaming";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import {
@@ -13,6 +14,7 @@ import {
   viewsSchema,
 } from "../shared/schemas.ts";
 import { carouselSchema, stageSchema } from "../shared/stages.ts";
+import { AiError, aiPatch, askAi, readAi, removeAi, saveAi } from "./ai.ts";
 import { addAsset, readAssetFile, readAssets, removeAsset, updateAsset } from "./assets.ts";
 import { companyDir, createCompany, listCompanies, migrateWorkspace, needsMigration, suggestName, updateCompany } from "./companies.ts";
 import { addDraftImage, answerRequest, readDraftImage, removeDraftImage } from "./draft-images.ts";
@@ -52,7 +54,10 @@ import {
   setupPrompt,
   setupSchema,
 } from "./settings.ts";
-import { SLIDE_CSP, SlideError, slidePage } from "./slide-page.tsx";
+import { inspectSlides } from "./render.ts";
+import { readSkills, saveSkills, skillsSchema } from "./skills.ts";
+import { generateImage, loadTools, readTools, researchTools, saveTools, ToolError, toolPatch } from "./tools.ts";
+import { slideCsp, SlideError, slidePage } from "./slide-page.tsx";
 import { readBrand, readConfig, initWorkspace } from "./workspace.ts";
 import { ReplyError } from "./xml.ts";
 import { draftZip } from "./zip.ts";
@@ -129,7 +134,7 @@ const file = (c: Context, { bytes, type }: { bytes: Uint8Array<ArrayBuffer>; typ
   });
 
 function handleError(error: Error, c: Context) {
-  if (error instanceof UploadError || error instanceof PromptError) return c.json({ error: error.message }, 422);
+  if (error instanceof UploadError || error instanceof PromptError || error instanceof AiError || error instanceof ToolError) return c.json({ error: error.message }, 422);
   if (error instanceof ConflictError) return c.json({ error: error.message }, 409);
   if (error instanceof ReplyError) return c.json({ error: error.message, errors: error.errors }, 422);
   if (error instanceof SyntaxError) return c.json({ error: "The request is not valid JSON" }, 400);
@@ -140,8 +145,21 @@ function handleError(error: Error, c: Context) {
   return c.json({ error: error.message }, 500);
 }
 
+/** Sends spaces while the model writes, so no browser gives up, then the JSON result. */
+function slowJson(c: Context, work: (signal: AbortSignal) => Promise<object>) {
+  c.header("Content-Type", "application/json");
+  return stream(c, async (out) => {
+    const abort = new AbortController();
+    out.onAbort(() => abort.abort());
+    const beat = setInterval(() => void out.write(" "), 10_000);
+    const result = await work(abort.signal).catch((error: Error) => ({ error: error.message }));
+    clearInterval(beat);
+    await out.write(JSON.stringify(result));
+  });
+}
+
 /** Everything that belongs to one company. `root` is its folder; `base` is its address prefix. */
-export function createApp(root: string, base = "") {
+export function createApp(root: string, base = "", workspace = root) {
   const app = new Hono();
   app.onError(handleError);
   const id = (c: Context) => c.req.param("id")!;
@@ -242,6 +260,55 @@ export function createApp(root: string, base = "") {
     const stage = stageSchema.parse(c.req.param("stage"));
     return c.json({ prompt: await createPrompt(root, id(c), stage, { note: note?.trim(), changes }) });
   });
+  // The same prompt as the one to copy, sent with the user's own key. Reading and accepting stay as they are.
+  app.post("/api/drafts/:id/stages/:stage/generate", async (c) => {
+    const { note, changes, repair } = await json(
+      c,
+      promptBody.extend({ repair: z.object({ reply: text, errors: z.array(text) }).optional() }),
+    );
+    const stage = stageSchema.parse(c.req.param("stage"));
+    const prompt = repair
+      ? await createRepairPrompt(root, id(c), stage, repair.reply, repair.errors)
+      : await createPrompt(root, id(c), stage, { note: note?.trim(), changes });
+    return slowJson(c, async (signal) => {
+      if (stage !== "research") return { text: await askAi(workspace, prompt, { signal }) };
+      const config = await loadTools(workspace);
+      const tools = researchTools(config, prompt, signal);
+      const told = tools.length
+        ? `${prompt}\n\nYou have the tools ${tools.map((t) => t.name).join(" and ")}. Use them, and give as sources only pages that they returned.`
+        : prompt;
+      return { text: await askAi(workspace, told, { tools, claudeSearch: config.search.service === "claude", signal }) };
+    });
+  });
+  // Looks at the built slides and, if something is off (or screenshots are on), asks for fixes.
+  app.post("/api/drafts/:id/check", async (c) => {
+    const { fix } = await json(c, z.object({ fix: z.boolean().default(true) }));
+    const { check } = await loadTools(workspace);
+    const { problems, shots } = await inspectSlides(root, id(c), (request) => app.fetch(request), base, fix && check.screenshots);
+    if (!fix || (!problems.length && !shots.length)) return c.json({ problems, text: null });
+    const changes = [
+      ...problems,
+      ...(shots.length
+        ? [{ note: "The attached pictures are the slides in order. Fix only what is visibly wrong: overlapping or clipped text, weak contrast, a picture that cannot be seen, broken or lopsided layout. Keep every slide that looks right." }]
+        : []),
+    ];
+    const prompt = await createPrompt(root, id(c), "build", { changes });
+    const images = shots.map((data) => ({ type: "image/jpeg" as const, data }));
+    return slowJson(c, async (signal) => ({ problems, text: await askAi(workspace, prompt, { images, signal }) }));
+  });
+  app.post("/api/drafts/:id/requests/:request/generate", async (c) => {
+    const draft = await readDraft(root, id(c));
+    const request = draft.brief?.data.assetRequests.find((r) => r.id === c.req.param("request"));
+    if (!request) throw new NotFoundError("No such asset request");
+    // A logo, photo or screenshot has to be the real thing.
+    if (request.type !== "generate" && request.type !== "stock") throw new ConflictError("This one needs your own picture");
+    return slowJson(c, async (signal) => {
+      const made = await generateImage(workspace, request.prompt || request.what, request.ratio, signal);
+      return addDraftImage(root, draft.id, made.bytes, { description: request.what.slice(0, 500), source: `Generated by ${made.model}`, requestId: request.id });
+    });
+  });
+  app.get("/api/skills", async (c) => c.json(await readSkills(root)));
+  app.put("/api/skills", async (c) => c.json(await saveSkills(root, await json(c, skillsSchema))));
   app.post("/api/drafts/:id/stages/:stage/repair", async (c) => {
     const body = await json(c, z.object({ reply: text, errors: z.array(text) }));
     const stage = stageSchema.parse(c.req.param("stage"));
@@ -296,9 +363,11 @@ export function createApp(root: string, base = "") {
     const { slides } = await json(c, carouselSchema.pick({ slides: true }));
     const unsaved = { ...draft, slides: slides as typeof draft.slides };
     const brand = await readBrand(root);
+    // Where the browser reached the app, as it wrote it; normalised so it is safe to quote.
+    const origin = new URL(c.req.header("origin") ?? c.req.url).origin;
     const pages = await Promise.all(
       unsaved.slides.map((slide, i) =>
-        slidePage(unsaved, i + 1, brand, base).then(
+        slidePage(unsaved, i + 1, brand, base, origin).then(
           (html) => ({ html, targets: "html" in slide ? editTargets(slide.html) : undefined }),
           (error) => {
             if (!(error instanceof SlideError)) throw error;
@@ -316,7 +385,7 @@ export function createApp(root: string, base = "") {
   app.get("/render/:id/:slide", async (c) => {
     const draft = await readDraft(root, id(c));
     const html = await slidePage(draft, Number(c.req.param("slide")), await readBrand(root), base);
-    c.header("Content-Security-Policy", SLIDE_CSP);
+    c.header("Content-Security-Policy", slideCsp());
     c.header("Cache-Control", "no-store");
     return c.html(html);
   });
@@ -421,6 +490,17 @@ export function createWorkspaceApp(workspace: string) {
     const body = companyName.partial().extend({ archived: z.boolean().optional() }).parse(await c.req.json());
     return c.json(await updateCompany(workspace, c.req.param("id"), body));
   });
+  app.get("/api/ai", async (c) => c.json(await readAi(workspace)));
+  app.put("/api/ai", async (c) => c.json(await saveAi(workspace, aiPatch.parse(await c.req.json()))));
+  app.delete("/api/ai", async (c) => {
+    await removeAi(workspace);
+    return c.json(null);
+  });
+  app.get("/api/tools", async (c) => c.json(await readTools(workspace)));
+  app.put("/api/tools", async (c) => c.json(await saveTools(workspace, toolPatch.parse(await c.req.json()))));
+  app.post("/api/ai/test", (c) =>
+    slowJson(c, async (signal) => ({ text: (await askAi(workspace, "Reply with the single word: ready", { signal })).slice(0, 200) })),
+  );
   app.post("/api/migrate", async (c) => c.json(await migrateWorkspace(workspace, companyName.parse(await c.req.json()).name)));
 
   app.all("/c/:company/*", async (c, next) => {
@@ -433,7 +513,7 @@ export function createWorkspaceApp(workspace: string) {
       if (!(await listCompanies(workspace)).companies.some((x) => x.id === company)) {
         throw new NotFoundError("No such company");
       }
-      inner = initWorkspace(root).then(() => createApp(root, `/c/${company}`));
+      inner = initWorkspace(root).then(() => createApp(root, `/c/${company}`, workspace));
       companies.set(company, inner);
     }
     const url = new URL(c.req.url);

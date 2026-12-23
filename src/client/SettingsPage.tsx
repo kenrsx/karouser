@@ -10,6 +10,9 @@ import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { type CardGroup, type Config, METRIC_CHOICES, SIZES, type Size } from "../shared/schemas.ts";
 import { AccountSettings } from "./AccountSettings.tsx";
+import { AiSettings } from "./AiSettings.tsx";
+import { SkillSettings } from "./SkillSettings.tsx";
+import { ToolSettings } from "./ToolSettings.tsx";
 import { AdvancedSettings } from "./AdvancedSettings.tsx";
 import { useSettings } from "./hooks.ts";
 import { LookSettings } from "./LookSettings.tsx";
@@ -145,6 +148,8 @@ const TABS = {
   cards: "Cards",
   accounts: "Accounts",
   general: "General",
+  skills: "Skills",
+  automation: "Automation (BYOK)",
   advanced: "Advanced",
 };
 
@@ -189,6 +194,13 @@ export function SettingsPage() {
         </TabsContent>
         <TabsContent value="general" keepMounted>
           <General config={config} />
+        </TabsContent>
+        <TabsContent value="automation" keepMounted className="flex flex-col gap-4">
+          <AiSettings />
+          <ToolSettings />
+        </TabsContent>
+        <TabsContent value="skills" keepMounted>
+          <SkillSettings />
         </TabsContent>
         <TabsContent value="advanced" keepMounted>
           <AdvancedSettings />

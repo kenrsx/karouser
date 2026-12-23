@@ -4,11 +4,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Spinner } from "@/components/ui/spinner";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { Post } from "../shared/posts.ts";
 import type { AssetRequest } from "../shared/schemas.ts";
 import { openRequests } from "../shared/stages.ts";
+import { canGenerate, generatePicture, useTools } from "./ai.ts";
 import { api, companyUrl, send, upload } from "./api.ts";
 import { useAssets, useRefreshPosts } from "./hooks.ts";
 import { ErrorText, Notice, Pick, TextField, useCopy } from "./shared.tsx";
@@ -61,6 +63,8 @@ function Request({ post, request }: { post: Post; request: AssetRequest }) {
   const assets = useAssets().data ?? [];
   const { copy, result } = useCopy();
   const state = post.requestState[request.id];
+  const images = useTools().data?.image.enabled;
+  const make = useMutation({ mutationFn: () => generatePicture(post.id, request.id), onSuccess: () => refresh() });
   const answer = useMutation({
     mutationFn: (body: { status: string; assetId?: string }) => send("PUT", `/api/drafts/${post.id}/requests/${request.id}`, body),
     onSuccess: () => refresh(),
@@ -91,6 +95,12 @@ function Request({ post, request }: { post: Post; request: AssetRequest }) {
           </Button>
         ) : (
           <>
+            {images && canGenerate(request.type) && (
+              <Button className="self-start" disabled={make.isPending} onClick={() => make.mutate()}>
+                {make.isPending && <Spinner data-icon="inline-start" />}
+                Generate this picture
+              </Button>
+            )}
             <ImageUpload post={post} requestId={request.id} description={request.what} label="Upload" />
             <div className="flex flex-wrap items-end gap-2">
               <Pick
@@ -105,7 +115,7 @@ function Request({ post, request }: { post: Post; request: AssetRequest }) {
             </div>
           </>
         )}
-        <ErrorText error={answer.error} />
+        <ErrorText error={answer.error ?? make.error} />
       </CardContent>
     </Card>
   );

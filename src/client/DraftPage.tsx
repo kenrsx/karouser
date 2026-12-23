@@ -2,6 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { CheckIcon } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
+import { AutoRun } from "./AutoRun.tsx";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FieldGroup } from "@/components/ui/field";
@@ -111,6 +112,8 @@ export function DraftPage() {
           );
         })}
       </nav>
+
+      <AutoRun post={post} onDone={() => setParams({ step: "build" })} />
 
       {step === "idea" && <IdeaPanel post={post} />}
       {/* Stage panels stay mounted so unsaved edits survive switching steps. */}

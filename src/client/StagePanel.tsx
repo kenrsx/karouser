@@ -10,6 +10,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import type { CardGroup, Config, Draft } from "../shared/schemas.ts";
 import { type CarouselData, isStale, STAGE_LABELS, stageData, type StageData, type StageId, type ThreadData } from "../shared/stages.ts";
+import { checkSlidesWithAi, generate, useAi } from "./ai.ts";
 import { api, send } from "./api.ts";
 import { CarouselForm, ThreadForm } from "./BuildForms.tsx";
 import { BriefForm, ExpansionForm, ResearchForm } from "./forms.tsx";
@@ -89,8 +90,9 @@ export function StagePanel({ draft, stage, cards, limits }: Props) {
       send<{ prompt: string }>("POST", `${base}/prompt`, body),
     onSuccess: (r, body) => (body.changes ? revisionCopy : stagePromptCopy).copy(r.prompt),
   });
+  const ai = useAi().data;
   const parse = useMutation({
-    mutationFn: () => send<ParseResult>("POST", `${base}/parse`, { text: reply }),
+    mutationFn: (text: string) => send<ParseResult>("POST", `${base}/parse`, { text }),
     onSuccess: (r) => {
       if (!r.ok) return;
       setForm(r.data);
@@ -101,6 +103,30 @@ export function StagePanel({ draft, stage, cards, limits }: Props) {
     mutationFn: (errors: string[]) => send<{ prompt: string }>("POST", `${base}/repair`, { reply, errors }),
     onSuccess: (r) => copy(r.prompt),
   });
+  // Fills the paste box for you; reading, previewing and accepting work as with a pasted reply.
+  const ask = useMutation({
+    mutationFn: (body: object) => generate(draft.id, stage, body),
+    onSuccess: (text) => {
+      setReply(text);
+      parse.mutate(text);
+    },
+  });
+  // Shows the AI's fix as a preview, like any other reply.
+  const look = useMutation({
+    mutationFn: () => checkSlidesWithAi(draft.id),
+    onSuccess: ({ text }) => {
+      if (!text) return;
+      setReply(text);
+      parse.mutate(text);
+    },
+  });
+  const asking = (
+    <>
+      {ask.isPending && <p className="text-sm text-muted-foreground">Waiting for the AI. A full build can take a few minutes.</p>}
+      <ErrorText error={ask.error ?? look.error} />
+      {look.data && !look.data.text && <p className="text-sm text-muted-foreground">Nothing to fix: every slide fits.</p>}
+    </>
+  );
   const accept = useMutation({
     mutationFn: () =>
       send<Draft>("PUT", base, {
@@ -159,7 +185,7 @@ export function StagePanel({ draft, stage, cards, limits }: Props) {
                 }}
               />
             </Field>
-            <Button variant="outline" className="self-start" disabled={!reply.trim() || parse.isPending} onClick={() => parse.mutate()}>
+            <Button variant="outline" className="self-start" disabled={!reply.trim() || parse.isPending} onClick={() => parse.mutate(reply)}>
               Read reply
             </Button>
           </>
@@ -177,6 +203,16 @@ export function StagePanel({ draft, stage, cards, limits }: Props) {
             >
               Copy repair prompt
             </Button>
+            {ai && (
+              <Button
+                variant="secondary"
+                className="self-start"
+                disabled={ask.isPending}
+                onClick={() => parse.data && !parse.data.ok && ask.mutate({ repair: { reply, errors: parse.data.errors } })}
+              >
+                Let the AI fix it
+              </Button>
+            )}
             <ErrorText error={repair.error} />
           </>
         )}
@@ -200,6 +236,18 @@ export function StagePanel({ draft, stage, cards, limits }: Props) {
                 Copy revision prompt
               </Button>
               {revisionCopy.result}
+              {ai && (
+                <Button
+                  variant="secondary"
+                  className="self-start"
+                  disabled={ask.isPending || allChanges(revision).length === 0}
+                  onClick={() => ask.mutate({ changes: allChanges(revision) })}
+                >
+                  {ask.isPending && <Spinner data-icon="inline-start" />}
+                  Send revision to AI
+                </Button>
+              )}
+              {asking}
               {replyCard()}
             </>
           ),
@@ -228,6 +276,23 @@ export function StagePanel({ draft, stage, cards, limits }: Props) {
           {prompt.isPending && !built && <Spinner data-icon="inline-start" />}
           {built ? "Copy full build prompt" : "Copy prompt"}
         </Button>
+        {ai && (
+          <Button
+            variant="secondary"
+            size={built ? "sm" : "default"}
+            disabled={ask.isPending}
+            onClick={() => ask.mutate(note.trim() ? { note } : {})}
+          >
+            {ask.isPending && <Spinner data-icon="inline-start" />}
+            {built ? "Rebuild with AI" : "Generate with AI"}
+          </Button>
+        )}
+        {ai && built && !thread && (
+          <Button variant="outline" size="sm" disabled={dirty || look.isPending} onClick={() => look.mutate()}>
+            {look.isPending && <Spinner data-icon="inline-start" />}
+            Check slides with AI
+          </Button>
+        )}
         {accepted !== undefined && stage !== "build" && (
           <>
             <Input
@@ -255,6 +320,7 @@ export function StagePanel({ draft, stage, cards, limits }: Props) {
       </div>
       <ErrorText error={prompt.error ?? exportStage.error} />
       {copied}
+      {!review.action && asking}
 
       {!review.action && replyCard()}
 

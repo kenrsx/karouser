@@ -1,6 +1,6 @@
 # Karouser
 
-A local-first planner, drafter and builder for Instagram carousels and X/Threads text posts. It calls **no AI API**: the app writes a prompt, you paste it into any AI chat, you paste the reply back, and the app turns it into a post.
+A local-first planner, drafter and builder for Instagram carousels and X/Threads text posts. It needs **no AI API**: the app writes a prompt, you paste it into any AI chat, you paste the reply back, and the app turns it into a post. If you would rather not copy and paste, add your own API key and it runs the steps for you.
 
 It does not publish anything and does not fetch numbers from any platform. You post by hand and type the numbers in.
 
@@ -54,15 +54,35 @@ workspace/companies/<company>/   brand, assets, cards, drafts, accounts, plans, 
 - Deleting a post moves it to the company's `trash/` folder. The app offers Undo straight after; later, move the folder back into `drafts/`.
 - A workspace from an earlier version is moved into one company on first start. A full backup is made next to it first.
 
+## Your own API key (optional)
+
+Under **Settings, Automation (BYOK)**, choose Claude or any OpenAI-compatible service (OpenAI, OpenRouter, Groq, Ollama and so on) and enter the base URL, model and key. Each post then gets **Run everything with AI**, which writes and accepts every missing step up to the built slides. Each step also gets its own **Generate with AI**, which only previews until you accept.
+
+On the same page, set up the tools for a run:
+
+| Tool | What it does |
+|---|---|
+| Web search | Research searches the web: Claude's own search, or Tavily, Brave or your SearXNG, where the model can also open the pages found. |
+| Image generation | Makes the pictures the brief asks for, using its own base URL, key and model (an OpenAI-style images endpoint). Logos, screenshots and photos of real things are never generated. |
+| Self-check | Renders the built slides, and has the AI fix text that does not fit or is too small. It can also send pictures of the slides to a model that sees images. |
+
+- Usage is billed by your providers.
+- Nobody checks the research. Open the links before you post.
+- Keys are stored unencrypted in `workspace/ai.json` and `workspace/tools.json` (readable by your user only), are never sent back to the browser, and are dropped if you change the address.
+
+## Skills
+
+**Settings, Skills** holds instructions that are added to the prompts of the steps you pick, whether you copy them or run them with a key. Three come switched on (carousel design, hooks, captions). Edit them, add your own or import a Markdown file.
+
 ## Privacy and security
 
 The server listens on `127.0.0.1` only and rejects requests with an unexpected `Host` or `Origin`. It has no login, so do not expose it to a network.
 
-The only request the server makes to the internet is downloading a font you ask for by name from Google Fonts. What you paste into an AI chat is up to you: prompts contain your company description, rules and asset descriptions.
+The server makes two kinds of request to the internet: downloading a font you ask for by name from Google Fonts and, only if you add an API key, calling the text, image and search services you set and opening pages that search found. It will not open addresses on your own computer or network for the AI. What you paste into an AI chat is up to you: prompts contain your company description, rules and asset descriptions.
 
 ## Contributing
 
-The code is TypeScript: `src/shared` (schemas and rules), `src/server` (Hono), `src/client` (React), `src/templates` (slides). The default prompts are plain Markdown in [`prompts/`](prompts). The original plans are [the build spec](karouser-build-spec.md) and [revision 2](karouser-v2-revision-spec%281%29.md).
+The code is TypeScript: `src/shared` (schemas and rules), `src/server` (Hono), `src/client` (React), `src/templates` (slides). The default prompts are plain Markdown in [`prompts/`](prompts). The original plans are [the build spec](docs/karouser-build-spec.md) and [revision 2](docs/karouser-v2-revision-spec%281%29.md).
 
 ## Licence
 

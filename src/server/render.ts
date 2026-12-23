@@ -1,5 +1,5 @@
 import { copyFile, mkdir, readdir, rm } from "node:fs/promises";
-import { chromium } from "playwright";
+import { chromium, type Page } from "playwright";
 import { partProblems } from "../shared/counting.ts";
 import { type Draft, dimensions } from "../shared/schemas.ts";
 import { isThread } from "../shared/stages.ts";
@@ -18,12 +18,19 @@ const RENDER_ORIGIN = "http://karouser.invalid";
 
 export type Fetch = (request: Request) => Response | Promise<Response>;
 
-async function screenshots(draft: Draft, fetch: Fetch, base: string): Promise<Buffer[]> {
+/** Opens each slide in turn in a browser that can reach nothing but the app itself. */
+async function visitSlides<T>(
+  draft: Draft,
+  fetch: Fetch,
+  base: string,
+  scale: number,
+  visit: (page: Page, number: number) => Promise<T>,
+): Promise<T[]> {
   const browser = await chromium.launch();
   try {
     const context = await browser.newContext({
       viewport: dimensions(draft.size),
-      deviceScaleFactor: 1,
+      deviceScaleFactor: scale,
       javaScriptEnabled: false,
       serviceWorkers: "block",
     });
@@ -40,28 +47,59 @@ async function screenshots(draft: Draft, fetch: Fetch, base: string): Promise<Bu
       });
     });
     const page = await context.newPage();
-    const images: Buffer[] = [];
+    const results: T[] = [];
     for (let number = 1; number <= draft.slides.length; number++) {
       const response = await page.goto(`${RENDER_ORIGIN}/render/${draft.id}/${number}`);
       if (!response?.ok()) throw new Error(`Slide ${number} could not be loaded: ${await response?.text()}`);
-      const broken = await page.evaluate(async () => {
-        await document.fonts.ready;
-        const pictures = await Promise.all([...document.images].map((i) => i.decode().then(() => 0, () => 1)));
-        const fonts = [...document.fonts].filter((font) => font.status === "error").map((font) => font.family);
-        return { fonts, pictures: pictures.reduce<number>((a, b) => a + b, 0) };
-      });
-      if (broken.fonts.length) throw new SlideError(`Slide ${number}: fonts failed to load: ${broken.fonts.join(", ")}`);
-      if (broken.pictures) throw new SlideError(`Slide ${number}: an image could not be loaded`);
-      // Never cut text silently: a slide whose content does not fit stops the export.
-      if (await page.locator("body").evaluate(overflows)) {
-        throw new SlideError(`Slide ${number}: the content does not fit. Shorten the text or remove the image.`);
-      }
-      images.push(await page.screenshot({ type: "png" }));
+      results.push(await visit(page, number));
     }
-    return images;
+    return results;
   } finally {
     await browser.close();
   }
+}
+
+/** What is wrong with the open slide, in words the AI can act on. */
+async function problemsOn(page: Page): Promise<string[]> {
+  const found = await page.evaluate(async () => {
+    await document.fonts.ready;
+    const pictures = await Promise.all([...document.images].map((i) => i.decode().then(() => 0, () => 1)));
+    const fonts = [...document.fonts].filter((font) => font.status === "error").map((font) => font.family);
+    const small = [...document.querySelectorAll("[data-edit]")].filter((e) => {
+      const own = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim());
+      return own && !e.closest("svg") && parseFloat(getComputedStyle(e).fontSize) < 24;
+    });
+    return { fonts, pictures: pictures.reduce<number>((a, b) => a + b, 0), small: small.map((e) => e.getAttribute("data-edit")) };
+  });
+  const problems: string[] = [];
+  if (found.fonts.length) problems.push(`fonts failed to load: ${found.fonts.join(", ")}`);
+  if (found.pictures) problems.push("an image could not be loaded");
+  if (found.small.length) problems.push(`text too small to read on a phone: ${found.small.join(", ")}`);
+  // Never cut text silently: a slide whose content does not fit stops the export.
+  if (await page.locator("body").evaluate(overflows)) {
+    problems.push("the content does not fit. Shorten the text or remove the image.");
+  }
+  return problems;
+}
+
+async function screenshots(draft: Draft, fetch: Fetch, base: string): Promise<Buffer[]> {
+  return visitSlides(draft, fetch, base, 1, async (page, number) => {
+    // Small text is advice, not a reason to refuse the export.
+    const stop = (await problemsOn(page)).find((p) => !p.startsWith("text too small"));
+    if (stop) throw new SlideError(`Slide ${number}: ${stop}`);
+    return page.screenshot({ type: "png" });
+  });
+}
+
+/** Looks at every slide without saving anything, optionally with half-size pictures of them. */
+export async function inspectSlides(root: string, id: string, fetch: Fetch, base: string, pictures: boolean) {
+  const draft = await readDraft(root, id);
+  checkSlides(draft);
+  const seen = await visitSlides(draft, fetch, base, pictures ? 0.5 : 1, async (page, number) => ({
+    problems: (await problemsOn(page)).map((note) => ({ slide: number, note })),
+    shot: pictures ? (await page.screenshot({ type: "jpeg", quality: 70 })).toString("base64") : undefined,
+  }));
+  return { problems: seen.flatMap((s) => s.problems), shots: seen.flatMap((s) => s.shot ?? []) };
 }
 
 /** A text post: post.md, post.txt and a copy of the attached pictures. */

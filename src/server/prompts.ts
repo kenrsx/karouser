@@ -6,6 +6,7 @@ import { dimensions, PLATFORM_LABELS } from "../shared/schemas.ts";
 import { type CarouselData, type StageData, type StageId, type ThreadData, isThread, STAGES, stageData } from "../shared/stages.ts";
 import { slideElements, TEMPLATE_FIELDS } from "../shared/templates.ts";
 import { inside, writeAtomic } from "./files.ts";
+import { addSkills, readSkills } from "./skills.ts";
 import { toXml } from "./replies.ts";
 import { sidePadding } from "./slide-page.tsx";
 
@@ -201,7 +202,8 @@ export async function stagePrompt(stage: StageId, input: PromptInput): Promise<s
   const platform = draft.platform === "threads" ? "threads" : "x";
   const { width, height } = dimensions(draft.size);
   const kind = thread ? `${PLATFORM_LABELS[platform]} text post or thread` : "Instagram-style carousel";
-  return fill(await loadPrompt(input.root, promptName(stage, draft)), {
+  const step = promptName(stage, draft);
+  const prompt = fill(await loadPrompt(input.root, step), {
     stage: `stage ${STAGES.indexOf(stage) + 1} of ${STAGES.length}`,
     company: input.company.trim() || "(not filled in)",
     guide: input.guide.trim() || "(not filled in)",
@@ -231,6 +233,7 @@ export async function stagePrompt(stage: StageId, input: PromptInput): Promise<s
     hashtagLimit: String(limits.hashtags),
     requestId: input.requestId,
   });
+  return addSkills(prompt, await readSkills(input.root), step);
 }
 
 export type Change = { slide?: number; element?: string; part?: number; note: string };

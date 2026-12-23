@@ -7,7 +7,14 @@ import { SlideView } from "../templates/slides.tsx";
 import { fontFaces } from "./fonts.ts";
 import { cleanCss, resolveAssets, sanitizeHtml } from "./html-slide.ts";
 
-export const SLIDE_CSP = "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self' data:";
+/**
+ * Only the app's own fonts and pictures. A preview is drawn inside `srcdoc`, where Firefox
+ * does not let 'self' stand for the app, so there the address is named as well.
+ */
+export const slideCsp = (origin = "") => {
+  const own = origin ? `'self' ${origin}` : "'self'";
+  return `default-src 'none'; style-src 'unsafe-inline'; font-src ${own}; img-src ${own} data:`;
+};
 
 export class SlideError extends Error {}
 
@@ -51,12 +58,12 @@ export function brandVariables(brand: Brand, width: number, height: number): str
 --font-heading:"${brand.fonts.heading}";--font-body:"${brand.fonts.body}";${palette.join("")}}`;
 }
 
-const document = (styles: string[], body: string) =>
-  `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${SLIDE_CSP}">` +
+const document = (csp: string, styles: string[], body: string) =>
+  `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}">` +
   `<style>\n${styles.join("\n")}</style></head><body>${body}</body></html>`;
 
 /** The one renderer: the preview frame and the PNG export both load this document. */
-export async function slidePage(draft: Draft, number: number, brand: Brand, base = ""): Promise<string> {
+export async function slidePage(draft: Draft, number: number, brand: Brand, base = "", origin = ""): Promise<string> {
   const slide = draft.slides[number - 1];
   if (!slide) throw new SlideError(`There is no slide ${number}`);
   const { width, height } = dimensions(draft.size);
@@ -69,7 +76,7 @@ export async function slidePage(draft: Draft, number: number, brand: Brand, base
     const css = resolveAssets(cleanCss(slide.css).css, url);
     const reset = `*{box-sizing:border-box;margin:0;padding:0}html,body{width:${width}px;height:${height}px;overflow:hidden}
 body{background:var(--color-background);color:var(--color-text);font-family:var(--font-body)}`;
-    return document([...head, reset, css], html);
+    return document(slideCsp(origin), [...head, reset, css], html);
   }
 
   const fields = templateFields(slide, number);
@@ -95,5 +102,5 @@ body{background:var(--color-background);color:var(--color-text);font-family:var(
       vars={overrides as CSSProperties}
     />,
   );
-  return document([...head, css], body);
+  return document(slideCsp(origin), [...head, css], body);
 }
