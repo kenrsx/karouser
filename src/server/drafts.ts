@@ -64,7 +64,7 @@ export async function saveDraft(root: string, draft: Draft): Promise<void> {
 
 export type NewDraft = Pick<Draft, "title" | "idea" | "size" | "language"> &
   Partial<
-    Pick<Draft, "status" | "format" | "platform" | "slides" | "caption" | "hashtags" | "scheduledFor" | "decisions" | "planId" | "sourceId" | "expansion" | "research" | "brief">
+    Pick<Draft, "status" | "mode" | "format" | "platform" | "slides" | "caption" | "hashtags" | "scheduledFor" | "decisions" | "planId" | "sourceId" | "expansion" | "research" | "brief">
   >;
 
 async function newId(title: string): Promise<string> {
@@ -81,10 +81,10 @@ export async function createDraft(root: string, input: NewDraft): Promise<Draft>
     caption: "",
     hashtags: [],
     decisions: {},
+    mode: "html",
     ...input,
     schemaVersion: 2,
     id,
-    mode: "template",
     createdAt: now,
     updatedAt: now,
   });

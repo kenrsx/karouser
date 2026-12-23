@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cleanCss, sanitizeHtml } from "../src/server/html-slide.ts";
+import { parseReply } from "../src/server/replies.ts";
+import { toFreeform } from "../src/shared/freeform.ts";
 import { matches, sortPosts } from "../src/shared/filters.ts";
 import { cardResults, measurements } from "../src/shared/insights.ts";
 import { makeSlots, planDates, spreadPillars } from "../src/shared/plan.ts";
@@ -91,4 +93,28 @@ describe("custom HTML slides", () => {
     const css = cleanCss('@import "https://e.com/x.css"; p { background: url(https://e.com/b.png) }').css;
     expect(css).not.toContain("e.com");
   });
+});
+
+it("keeps inline SVG art in freeform slides", () => {
+  const art = `<svg viewBox="0 0 10 10"><defs><linearGradient id="g"><stop offset="0"/></linearGradient></defs><path d="M0 0h10v10z" fill="url(#g)"/></svg>`;
+  const { html, removed } = sanitizeHtml(art);
+  for (const kept of ["<svg", "linearGradient", "<path", "url(#g)"]) expect(html).toContain(kept);
+  expect(removed).toEqual([]);
+});
+
+it("adds a requested picture the reply forgot", () => {
+  const reply = `<karouser kind="carousel" version="1"><slides><slide template="cover"><headline>Hi</headline></slide></slides></karouser>`;
+  const context = {
+    cards: STARTER_CARDS, limits: config.limits, findingIds: [], assetIds: ["img-1"], palette: [],
+    format: "carousel" as const, platform: "x" as const, placements: [{ slide: 1, assetId: "img-1" }],
+  };
+  const parsed = parseReply("build", reply, context);
+  expect((parsed.data as { slides: { assetId?: string }[] }).slides[0]!.assetId).toBe("img-1");
+  expect(parsed.warnings.join()).toContain("img-1");
+});
+
+it("turns a template slide into freeform without losing words or picture", () => {
+  const made = toFreeform({ id: "s1", template: "list", fields: { title: "A <b>", item: ["x", "y"] }, assetId: "img-1" });
+  expect(sanitizeHtml(made.html)).toEqual({ html: made.html, removed: [] });
+  for (const part of ["A &lt;b&gt;", 'data-edit="item-2"', "asset:img-1"]) expect(made.html).toContain(part);
 });

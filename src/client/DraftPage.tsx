@@ -56,7 +56,7 @@ function IdeaPanel({ post }: { post: Post }) {
         <Pick
           label="Slide design"
           value={post.mode}
-          options={[["template", "Templates"], ["html", "Custom HTML by the AI"]]}
+          options={[["html", "Freeform first"], ["template", "Templates only"]]}
           onChange={(mode) => save.mutate({ mode })}
         />
         <label className="flex flex-col gap-1 text-sm">

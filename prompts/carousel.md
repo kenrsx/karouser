@@ -19,6 +19,8 @@ Use only these templates and field names, and stay within every character limit 
 
 {{assets}}
 
+To show one of those images, put asset="id" on its <slide> tag, for example <slide template="cover" asset="img-1">. A picture appears ONLY if you do this: naming it in the text or in <notes> does nothing. An image listed for a slide number belongs on that slide. One image per slide.
+
 Brand colors. A slide uses the brand defaults unless you set background="Name", text="Name" or accent="Name" on its <slide> tag, using only these names:
 {{palette}}
 

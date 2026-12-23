@@ -31,7 +31,7 @@ Everything else happens in the browser. You never need to edit a file.
 - **Brand:** any number of colors, any [Google Fonts](https://fonts.google.com) family or your own font file, a logo, voice and copywriting rules, decision cards.
 - **Assets:** pictures with a description. The AI only ever sees the description.
 - **A post, step by step:** idea, expansion, research, brief, asset requests, build. Each step is a prompt to copy and a reply to paste; nothing is saved until you accept it.
-- **Slides:** six templates, or HTML written by the AI (scripts and outside links are removed).
+- **Slides:** **freeform** first: the AI designs each slide from a blank canvas in HTML, CSS and SVG (scripts and outside links are removed). Six templates can be mixed in per slide, or used alone.
 - **Text posts:** single or threads, counted the way X and Threads count.
 - **Revise:** click any element, each with its own id, comment on a slide or the whole post, then copy one prompt.
 - **Export:** PNGs or text in a ZIP.

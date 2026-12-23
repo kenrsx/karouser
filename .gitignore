@@ -2,6 +2,8 @@ node_modules/
 dist/
 # Your content lives here. Never commit it by accident.
 workspace/
+# Copies made before a workspace is migrated.
+workspace-backup-*/
 .env
 .env.*
 *.log

@@ -15,5 +15,5 @@ const sampleSchema = z.object({
 export async function createSampleDraft(root: string, size: Size) {
   const text = await readFile(new URL("../../examples/sample-draft.json", import.meta.url), "utf8");
   const sample: z.infer<typeof sampleSchema> = sampleSchema.parse(JSON.parse(text));
-  return createDraft(root, { ...sample, size, status: "draft", format: "carousel", platform: "instagram" });
+  return createDraft(root, { ...sample, size, status: "draft", format: "carousel", platform: "instagram", mode: "template" });
 }

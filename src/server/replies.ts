@@ -28,6 +28,8 @@ export type Context = {
   findingIds: string[];
   assetIds: string[];
   palette: string[];
+  /** Pictures the user gave for a particular slide, in answer to the brief. */
+  placements?: { slide: number; assetId: string }[];
   format: Format;
   platform: TextPlatform;
 };
@@ -216,6 +218,21 @@ export function checkCarousel(data: CarouselData, limits: Config["limits"]): voi
 
 const flag = (value: unknown) => value === "true" || value === "1";
 
+/** A picture that was asked for and provided must not silently go missing. */
+function placeMissing(slides: CarouselData["slides"], context: Context, warnings: string[]): void {
+  for (const { slide: number, assetId } of context.placements ?? []) {
+    const used = slides.some((s) => ("template" in s ? s.assetId === assetId : (s.html + s.css).includes(`asset:${assetId}`)));
+    if (used) continue;
+    const target = slides[number - 1];
+    if (target && "template" in target && !target.assetId) {
+      target.assetId = assetId;
+      warnings.push(`The reply left out ${assetId}, so it was added to slide ${number}, where the brief asked for it.`);
+    } else {
+      warnings.push(`The reply does not use ${assetId}, which you provided for slide ${number}.`);
+    }
+  }
+}
+
 /** One <slide> element, template or custom HTML. */
 function mapSlide(raw: Record<string, unknown>, i: number, context: Context, warnings: string[]): CarouselData["slides"][number] {
   const id = `s${i + 1}`;
@@ -392,10 +409,12 @@ const stageReaders: Record<StageId, Reader> = {
     }
     const { value: r, ...meta } = readReply("carousel", pasted);
     const slides = (r.slides as { slide: Record<string, unknown>[] }).slide;
+    const mapped = slides.map((slide, i) => mapSlide(slide, i, context, warnings));
+    placeMissing(mapped, context, warnings);
     return {
       ...meta,
       data: {
-        slides: slides.map((slide, i) => mapSlide(slide, i, context, warnings)),
+        slides: mapped,
         caption: r.caption,
         hashtags: (r.hashtags as { tag: string[] }).tag.map((tag) => tag.trim().replace(/^#+/, "")).filter(Boolean),
       },

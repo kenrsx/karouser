@@ -9,18 +9,43 @@ import { Textarea } from "@/components/ui/textarea";
 import { count, cutoff, limitFor, partProblems, splitThread } from "../shared/counting.ts";
 import { type Config, type Draft, type ElementStyle, TEMPLATE_IDS } from "../shared/schemas.ts";
 import type { CarouselData, ThreadData } from "../shared/stages.ts";
+import { toFreeform } from "../shared/freeform.ts";
 import { isTemplate, slideElements, TEMPLATE_FIELDS } from "../shared/templates.ts";
 import { send } from "./api.ts";
 import { move, replace, StringList, without } from "./forms.tsx";
 import { useAssets, useSettings } from "./hooks.ts";
 import { SlidePreviews, type Target } from "./previews.tsx";
-import { Pick, TextField, useCopy } from "./shared.tsx";
+import { Notice, Pick, TextField, useCopy } from "./shared.tsx";
 
 type Slide = CarouselData["slides"][number];
 type TemplateSlide = Extract<Slide, { template: string }>;
 type HtmlSlide = Extract<Slide, { html: string }>;
 
 const newId = (prefix: string) => `${prefix}-${Math.random().toString(36).slice(2, 7)}`;
+
+const FREEFORM = "freeform";
+
+/** Changing layout keeps the words where the new layout has a place for them. */
+function changeLayout(slide: Slide, layout: string): Slide {
+  if (layout === FREEFORM) return "template" in slide ? toFreeform(slide) : slide;
+  const names = isTemplate(layout) ? Object.keys(TEMPLATE_FIELDS[layout]) : [];
+  if ("template" in slide) {
+    const fields = Object.fromEntries(names.flatMap((k) => (k in slide.fields ? [[k, slide.fields[k]]] : [])));
+    return { ...slide, template: layout, fields, styles: undefined };
+  }
+  const texts = [...new DOMParser().parseFromString(slide.html, "text/html").querySelectorAll("[data-edit]")]
+    .map((e) => e.textContent?.trim() ?? "")
+    .filter(Boolean);
+  const list = (name: string) => isTemplate(layout) && Boolean(TEMPLATE_FIELDS[layout][name]?.list);
+  const fields = Object.fromEntries(
+    names.flatMap((name, i) => {
+      // The last field takes whatever text is left over.
+      const value = list(name) ? texts.slice(i) : i === names.length - 1 ? texts.slice(i).join("\n") : texts[i];
+      return value?.length ? [[name, value]] : [];
+    }),
+  );
+  return { id: slide.id, template: layout, fields, assetId: /asset:((?:a|img)-\d+)/.exec(slide.html + slide.css)?.[1] };
+}
 
 /** Library assets plus this post's own images. */
 function useImages(draft: Draft) {
@@ -163,8 +188,27 @@ export function CarouselForm(props: { value: CarouselData; onChange: (v: Carouse
   const images = useImages(draft);
   const [focus, setFocus] = useState<Target>();
   const setSlides = (slides: Slide[]) => onChange({ ...value, slides });
+  // Pictures provided for a slide that no slide shows yet.
+  const unused = (draft.brief?.data.assetRequests ?? []).flatMap((request) => {
+    const assetId = draft.requestState[request.id]?.assetId;
+    const used = value.slides.some((s) => ("template" in s ? s.assetId === assetId : (s.html + s.css).includes(`asset:${assetId}`)));
+    const target = value.slides[request.slide - 1];
+    return assetId && !used && target && "template" in target ? [{ assetId, number: request.slide }] : [];
+  });
   return (
     <FieldGroup>
+      {unused.map(({ assetId, number }) => (
+        <Notice key={assetId}>
+          {assetId} is not on any slide yet.{" "}
+          <Button
+            size="xs"
+            variant="secondary"
+            onClick={() => setSlides(value.slides.map((s, i) => (i === number - 1 && "template" in s ? { ...s, assetId } : s)))}
+          >
+            Put it on slide {number}
+          </Button>
+        </Notice>
+      ))}
       <SlidePreviews
         draft={draft}
         slides={value.slides}
@@ -194,22 +238,18 @@ export function CarouselForm(props: { value: CarouselData; onChange: (v: Carouse
                   Slide {i + 1} <Badge variant="outline">{slide.id}</Badge>
                 </FieldLegend>
                 <div className="flex flex-wrap items-center gap-2">
-                  {"template" in slide && (
-                    <NativeSelect
-                      aria-label={`Template of slide ${i + 1}`}
-                      value={slide.template}
-                      onChange={(e) => {
-                        const fields = isTemplate(e.target.value)
-                          ? Object.fromEntries(Object.keys(TEMPLATE_FIELDS[e.target.value]).flatMap((k) => (k in slide.fields ? [[k, slide.fields[k]]] : [])))
-                          : {};
-                        update({ ...slide, template: e.target.value, fields, styles: undefined });
-                      }}
-                    >
-                      {TEMPLATE_IDS.map((t) => (
-                        <NativeSelectOption key={t}>{t}</NativeSelectOption>
-                      ))}
-                    </NativeSelect>
-                  )}
+                  <NativeSelect
+                    aria-label={`Layout of slide ${i + 1}`}
+                    value={"template" in slide ? slide.template : FREEFORM}
+                    onChange={(e) => {
+                      if ("html" in slide && !confirm("A template keeps only the words and picture. The freeform design of this slide is lost.")) return;
+                      update(changeLayout(slide, e.target.value));
+                    }}
+                  >
+                    {[FREEFORM, ...TEMPLATE_IDS].map((t) => (
+                      <NativeSelectOption key={t}>{t}</NativeSelectOption>
+                    ))}
+                  </NativeSelect>
                   <Button variant="outline" size="icon-sm" aria-label="Move up" disabled={i === 0} onClick={() => setSlides(move(value.slides, i, i - 1))}>
                     <ArrowUpIcon />
                   </Button>

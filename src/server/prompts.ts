@@ -181,11 +181,12 @@ export async function stagePrompt(stage: StageId, input: PromptInput): Promise<s
     templates: describeTemplates(),
     size: draft.size,
     safe: String(sidePadding(width, height)),
+    handle: input.brand.handle,
     language: draft.language,
     kind,
     structure: thread
       ? `There is one outline entry per part of the thread (a single post has one), at most ${limits.parts}. The first entry is the opening line, built on the first hook listed above (the one picked).`
-      : `It is a slide-by-slide outline with at most ${limits.slides} slides. The first slide is the cover, built on the first hook listed above (the one picked), and the last one carries the call to action.\n\nSlide templates that will be available:\n${describeTemplates()}`,
+      : `It is a slide-by-slide outline with at most ${limits.slides} slides. The first slide is the cover, built on the first hook listed above (the one picked), and the last one carries the call to action.\n\n${draft.mode === "html" ? "Every slide can be designed freely (layouts, diagrams, illustrations, photos), so plan the visuals the subject deserves. Ready-made templates are also available" : "Slide templates that will be available"}:\n${describeTemplates()}`,
     platform: PLATFORM_LABELS[platform],
     limit: String(platform === "x" ? limits.xChars : limits.threadsChars),
     partLimit: String(limits.parts),

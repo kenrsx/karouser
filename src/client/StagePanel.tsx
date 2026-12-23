@@ -14,7 +14,7 @@ import { api, send } from "./api.ts";
 import { CarouselForm, ThreadForm } from "./BuildForms.tsx";
 import { BriefForm, ExpansionForm, ResearchForm } from "./forms.tsx";
 import { allChanges, EMPTY_REVISION, RevisePicker } from "./RevisePicker.tsx";
-import { ErrorText, Notice, useCopy } from "./shared.tsx";
+import { ErrorText, Notice, Pick, useCopy } from "./shared.tsx";
 
 type ParseResult =
   | {
@@ -119,6 +119,10 @@ export function StagePanel({ draft, stage, cards, limits, revising = false }: Pr
       revisionCopy.clear();
     },
   });
+  const setMode = useMutation({
+    mutationFn: (mode: string) => send("PUT", `/api/drafts/${draft.id}`, { mode, baseUpdatedAt: draft.updatedAt }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["post", draft.id] }),
+  });
   const discard = () => {
     setForm(null);
     setPicked({});
@@ -149,6 +153,24 @@ export function StagePanel({ draft, stage, cards, limits, revising = false }: Pr
       {stage === "research" && <Notice>Use an AI chat with web search switched on. Open each link before ticking "Checked".</Notice>}
       {stage === "build" && unchecked.length > 0 && (
         <Notice>Findings not checked yet: {unchecked.map((f) => f.id).join(", ")}. Check them in the Research step.</Notice>
+      )}
+
+      {stage === "build" && !thread && !revising && (
+        <div className="flex flex-col gap-2">
+          <Pick
+            label="Design"
+            value={draft.mode}
+            onChange={(mode) => setMode.mutate(mode)}
+            options={[["html", "Freeform first: the AI designs, templates allowed"], ["template", "Templates only: consistent, easy to edit"]]}
+          />
+          {draft.mode === "html" && (
+            <p className="text-sm text-muted-foreground">
+              Every slide is designed for this post. To change a design, comment on it under Revise. Copy the prompt again
+              after switching.
+            </p>
+          )}
+          <ErrorText error={setMode.error} />
+        </div>
       )}
 
       {revising ? (
