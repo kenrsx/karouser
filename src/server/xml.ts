@@ -50,7 +50,7 @@ export function escapeBare(xml: string): string {
 
 const REPEATED = new Set([
   "key_point", "hook", "question", "decision", "finding", "gap", "point", "slide", "tag", "notes", "item", "style",
-  "asset_request", "part", "slot", "caveat", "data_request", "suggestion", "color", "pillar",
+  "asset_request", "part", "slot", "caveat", "data_request", "suggestion", "color", "pillar", "card", "choice",
 ]);
 
 const parser = new XMLParser({

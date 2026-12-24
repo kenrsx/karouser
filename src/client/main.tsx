@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/sidebar";
 import { Spinner } from "@/components/ui/spinner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { CalendarIcon, ChartColumnIcon, HouseIcon, ImageIcon, LayoutGridIcon, ListTodoIcon, SettingsIcon } from "lucide-react";
+import { Building2Icon, CalendarIcon, ChartColumnIcon, HouseIcon, ImageIcon, LayoutGridIcon, ListTodoIcon, SettingsIcon } from "lucide-react";
 import type { Company } from "../shared/schemas.ts";
 import { root, setCompany } from "./api.ts";
 import "./app.css";
@@ -36,7 +36,7 @@ import { Posts } from "./Home.tsx";
 import { InsightsPage } from "./InsightsPage.tsx";
 import { PlanPage } from "./PlanPage.tsx";
 import { UndoDelete } from "./PostMenu.tsx";
-import { SettingsPage } from "./SettingsPage.tsx";
+import { CompanyPage, SettingsPage } from "./SettingsPage.tsx";
 import { ErrorText, Notice, TextField } from "./shared.tsx";
 
 type Companies = { companies: Company[]; problems: string[]; migration?: { suggestion: string } };
@@ -48,6 +48,7 @@ const NAV = [
   ["calendar", "Calendar", CalendarIcon],
   ["insights", "Insights", ChartColumnIcon],
   ["assets", "Assets", ImageIcon],
+  ["company", "My Company", Building2Icon],
   ["settings", "Settings", SettingsIcon],
 ] as const;
 
@@ -61,7 +62,7 @@ function NewCompany({ companies }: { companies: Company[] }) {
   const create = useMutation({
     mutationFn: () => root<Company>("/api/companies", "POST", { name, copyCardsFrom: copyFrom || undefined }),
     // A fresh page load: nothing of the previous company can linger, and no redirect can race it.
-    onSuccess: (company) => window.location.assign(`/c/${company.id}/settings`),
+    onSuccess: (company) => window.location.assign(`/c/${company.id}/company`),
   });
   return (
     <Card>
@@ -242,6 +243,7 @@ function CompanyShell({ companies }: { companies: Company[] }) {
                 <Route path="plan" element={<PlanPage />} />
                 <Route path="insights" element={<InsightsPage />} />
                 <Route path="assets" element={<AssetsPage />} />
+                <Route path="company" element={<CompanyPage />} />
                 <Route path="settings" element={<SettingsPage />} />
               </Routes>
             </UndoDelete>

@@ -132,7 +132,7 @@ function Publishing({ post }: { post: Post }) {
       <CardContent className="flex flex-col gap-3">
         {channels.length === 0 && (
           <Notice>
-            <Link to={`/c/${company}/settings?tab=accounts`}>Add an account</Link> to record where this was posted.
+            <Link to={`/c/${company}/company?tab=accounts`}>Add an account</Link> to record where this was posted.
           </Notice>
         )}
         {post.publications.map((publication) => (

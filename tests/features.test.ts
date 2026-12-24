@@ -171,3 +171,33 @@ describe("zip", () => {
     for (const name of ["01.png", "02.png", "caption.md", "decisions.md"]) expect(bytes).toContain(name);
   });
 });
+
+describe("AI help for the setup and the cards", () => {
+  const reply = (kind: string, id: string, body: string) => `<karouser kind="${kind}" version="1" request_id="${id}">${body}</karouser>`;
+  const idOf = (prompt: string) => /request_id="(r-[0-9a-f]+)"/.exec(prompt)![1]!;
+
+  it("revises the setup from what is saved", async () => {
+    await call("PUT", "/api/settings", { company: "We sell coffee\nand beans" });
+    const { body } = await call("POST", "/api/setup/revise-prompt", { comment: "We sell tea too" });
+    expect(body.prompt).toContain("We sell coffee\nand beans");
+    expect(body.prompt).toContain("We sell tea too");
+    const parsed = await call("POST", "/api/setup/parse", { text: reply("setup", idOf(body.prompt), "<company><![CDATA[Coffee\nand tea]]></company>") });
+    expect(parsed.body.warnings).toEqual([]);
+    expect(parsed.body.setup.company).toBe("Coffee\nand tea");
+  });
+
+  it("fills and edits decision cards, keeping what the reply does not mention", async () => {
+    const { body } = await call("POST", "/api/cards/prompt", { comment: "Add a tone card" });
+    expect(body.prompt).toContain("Add a tone card");
+    const before = (await call("GET", "/api/settings")).body.cards;
+    const text = reply("cards", idOf(body.prompt), '<card name="Tone"><choice name="Playful"><![CDATA[light topics]]></choice></card>');
+    const parsed = await call("POST", "/api/cards/parse", { text });
+    expect(parsed.body.changes).toHaveLength(2);
+    expect((await call("GET", "/api/settings")).body.cards).toEqual(before);
+    const saved = (await call("PUT", "/api/settings", { cards: parsed.body.cards })).body.cards;
+    expect(saved).toHaveLength(before.length + 1);
+    expect(saved.at(-1)).toMatchObject({ id: "tone", options: [{ id: "playful", description: "light topics" }] });
+    const removed = await call("POST", "/api/cards/parse", { text: reply("cards", idOf(body.prompt), '<card id="tone" remove="true"/>') });
+    expect(removed.body.cards).toHaveLength(before.length);
+  });
+});

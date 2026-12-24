@@ -139,6 +139,29 @@ const replySchemas = {
     color: z.array(z.object({ "@name": z.string(), "@hex": z.string(), "@role": z.string().optional() })).default([]),
     pillar: z.array(z.union([z.string(), z.object({ "@name": z.string(), "#text": text })])).default([]),
   }),
+  cards: z.strictObject({
+    ...root,
+    card: z
+      .array(
+        z.strictObject({
+          "@id": z.string().default(""),
+          "@name": z.string().default(""),
+          "@remove": z.string().optional(),
+          description: text,
+          choice: z
+            .array(
+              z.strictObject({
+                "@id": z.string().default(""),
+                "@name": z.string().default(""),
+                "@remove": z.string().optional(),
+                "#text": text,
+              }),
+            )
+            .default([]),
+        }),
+      )
+      .default([]),
+  }),
   plan: z.strictObject({
     ...root,
     slot: z

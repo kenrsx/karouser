@@ -57,7 +57,8 @@ export function TextField({ label, value, onChange, rows = 2, max, description, 
           </span>
         )}
       </div>
-      {rows === 1 ? <Input {...props} /> : <Textarea {...props} rows={rows} />}
+      {/* The textarea sizes itself to its content, which ignores `rows`, so the height is set here. */}
+      {rows === 1 ? <Input {...props} /> : <Textarea {...props} rows={rows} style={{ minHeight: `${rows * 1.25 + 1}rem` }} />}
       {description && <FieldDescription>{description}</FieldDescription>}
     </Field>
   );

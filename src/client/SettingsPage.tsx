@@ -1,4 +1,5 @@
 import { PlusIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,7 @@ import { AdvancedSettings } from "./AdvancedSettings.tsx";
 import { useSettings } from "./hooks.ts";
 import { LookSettings } from "./LookSettings.tsx";
 import { Section } from "./Section.tsx";
+import { CardsAssistant } from "./CardsAssistant.tsx";
 import { SetupInterview } from "./SetupSettings.tsx";
 import { ErrorText, Pick, TextField } from "./shared.tsx";
 
@@ -140,72 +142,75 @@ function General({ config }: { config: Config }) {
   );
 }
 
-const TABS = {
-  setup: "Setup",
-  company: "Company",
-  brand: "Brand",
-  copywriting: "Copywriting",
-  cards: "Cards",
-  accounts: "Accounts",
-  general: "General",
-  skills: "Skills",
-  automation: "Automation (BYOK)",
-  advanced: "Advanced",
-};
-
-export function SettingsPage() {
-  const settings = useSettings();
+function Tabbed({ tabs }: { tabs: [id: string, label: string, content: ReactNode][] }) {
   const [params, setParams] = useSearchParams();
+  return (
+    <Tabs value={params.get("tab") ?? tabs[0]![0]} onValueChange={(tab) => setParams({ tab: String(tab) })} className="flex flex-col gap-4">
+      <TabsList className="flex-wrap">
+        {tabs.map(([id, label]) => (
+          <TabsTrigger key={id} value={id}>
+            {label}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+      {/* Kept mounted so switching tabs does not lose unsaved typing. */}
+      {tabs.map(([id, , content]) => (
+        <TabsContent key={id} value={id} keepMounted className="flex flex-col gap-4">
+          {content}
+        </TabsContent>
+      ))}
+    </Tabs>
+  );
+}
+
+/** Who the company is and how it sounds and looks. */
+export function CompanyPage() {
+  const settings = useSettings();
   if (settings.error) return <ErrorText error={settings.error} />;
   if (!settings.data) return <Spinner />;
-  const { company, guide, copywriting, brand, cards, config } = settings.data;
+  const { company, guide, copywriting, brand, cards } = settings.data;
   return (
-    <main>
-      <Tabs value={params.get("tab") ?? "setup"} onValueChange={(tab) => setParams({ tab: String(tab) })} className="flex flex-col gap-4">
-        <TabsList className="flex-wrap">
-          {Object.entries(TABS).map(([id, label]) => (
-            <TabsTrigger key={id} value={id}>
-              {label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-        {/* Kept mounted so switching tabs does not lose unsaved typing. */}
-        <TabsContent value="setup" keepMounted>
-          <SetupInterview />
-        </TabsContent>
-        <TabsContent value="company" keepMounted>
-          <TextSection name="company" title="About your company" description="Goes into every prompt." saved={company}
-            placeholder={"What you do:\nWho your audience is:\nWhat you offer:\nTone of voice:"} />
-        </TabsContent>
-        <TabsContent value="brand" keepMounted className="flex flex-col gap-4">
-          <LookSettings brand={brand} />
-          <TextSection name="guide" title="Voice and visual guide" description="Your brand rules in words." saved={guide}
-            placeholder={"How we sound:\nWhat our pictures look like:\nThings we never do:"} />
-        </TabsContent>
-        <TabsContent value="copywriting" keepMounted>
-          <TextSection name="copywriting" title="Copywriting rules" description="How slides and captions should be written." saved={copywriting}
-            placeholder={"Words we use and avoid:\nHow to address the reader:\nCaption structure:\nHashtags we like:"} />
-        </TabsContent>
-        <TabsContent value="cards" keepMounted>
-          <CardsSection cards={cards} />
-        </TabsContent>
-        <TabsContent value="accounts" keepMounted className="flex flex-col gap-4">
-          <AccountSettings />
-        </TabsContent>
-        <TabsContent value="general" keepMounted>
-          <General config={config} />
-        </TabsContent>
-        <TabsContent value="automation" keepMounted className="flex flex-col gap-4">
-          <AiSettings />
-          <ToolSettings />
-        </TabsContent>
-        <TabsContent value="skills" keepMounted>
-          <SkillSettings />
-        </TabsContent>
-        <TabsContent value="advanced" keepMounted>
-          <AdvancedSettings />
-        </TabsContent>
-      </Tabs>
+    <main className="flex flex-col gap-4">
+      <h1 className="text-2xl font-semibold">My Company</h1>
+      <Tabbed
+        tabs={[
+          ["setup", "Setup", <><SetupInterview /><SetupInterview revise /></>],
+          ["company", "About",
+            <TextSection name="company" title="About your company" description="Goes into every prompt." saved={company}
+              placeholder={"What you do:\nWho your audience is:\nWhat you offer:\nTone of voice:"} />],
+          ["brand", "Voice and visual",
+            <>
+              <TextSection name="guide" title="Voice and visual guide" description="Your brand rules in words." saved={guide}
+                placeholder={"How we sound:\nWhat our pictures look like:\nThings we never do:"} />
+              <LookSettings brand={brand} />
+            </>],
+          ["copywriting", "Copywriting",
+            <TextSection name="copywriting" title="Copywriting rules" description="How slides and captions should be written." saved={copywriting}
+              placeholder={"Words we use and avoid:\nHow to address the reader:\nCaption structure:\nHashtags we like:"} />],
+          ["cards", "Decision cards", <><CardsAssistant /><CardsSection cards={cards} /></>],
+          ["accounts", "Accounts", <AccountSettings />],
+        ]}
+      />
+    </main>
+  );
+}
+
+/** How the app behaves. */
+export function SettingsPage() {
+  const settings = useSettings();
+  if (settings.error) return <ErrorText error={settings.error} />;
+  if (!settings.data) return <Spinner />;
+  return (
+    <main className="flex flex-col gap-4">
+      <h1 className="text-2xl font-semibold">Settings</h1>
+      <Tabbed
+        tabs={[
+          ["general", "General", <General config={settings.data.config} />],
+          ["skills", "Skills", <SkillSettings />],
+          ["automation", "Automation (BYOK)", <><AiSettings /><ToolSettings /></>],
+          ["advanced", "Advanced", <AdvancedSettings />],
+        ]}
+      />
     </main>
   );
 }

@@ -372,7 +372,7 @@ export function InsightsPage() {
   if (!channel) {
     return (
       <Notice title="No account yet">
-        <Link to="../settings?tab=accounts" relative="path">
+        <Link to="../company?tab=accounts" relative="path">
           Add an account
         </Link>{" "}
         to start recording results.

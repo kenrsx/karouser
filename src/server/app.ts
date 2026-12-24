@@ -45,9 +45,12 @@ import { toXml } from "./replies.ts";
 import { createSampleDraft } from "./sample.ts";
 import {
   applySetup,
+  cardsPrompt,
+  parseCards,
   parseSetup,
   readBrandFile,
   readSettings,
+  revisePrompt,
   saveLogo,
   saveSettings,
   settingsPatch,
@@ -191,10 +194,32 @@ export function createApp(root: string, base = "", workspace = root) {
     const body = await json(c, pasted);
     await log(root, "setup-reply.txt", body.text);
     const result = parseSetup(body.text);
-    const expected = await latestRequestId(root, "setup");
-    return c.json({ ...result, warnings: expected && result.requestId !== expected ? [OTHER_PROMPT] : [] });
+    // The interview and the revision answer in the same format, so either prompt may be the one.
+    const expected = (await Promise.all(["setup", "setup-revise"].map((s) => latestRequestId(root, s)))).filter(Boolean);
+    return c.json({ ...result, warnings: expected.length && !expected.includes(result.requestId) ? [OTHER_PROMPT] : [] });
   });
   app.post("/api/setup/apply", async (c) => c.json(await applySetup(root, await json(c, setupSchema))));
+
+  const commented = z.object({ comment: text });
+  for (const [url, name, build] of [
+    ["/api/setup/revise-prompt", "setup-revise", revisePrompt],
+    ["/api/cards/prompt", "cards", cardsPrompt],
+  ] as const) {
+    app.post(url, async (c) => {
+      const { comment } = await json(c, commented);
+      const requestId = newRequestId();
+      const prompt = await build(root, requestId, comment);
+      await log(root, `${name}-prompt-${requestId}.md`, prompt);
+      return c.json({ prompt });
+    });
+  }
+  app.post("/api/cards/parse", async (c) => {
+    const body = await json(c, pasted);
+    await log(root, "cards-reply.txt", body.text);
+    const result = await parseCards(root, body.text);
+    const expected = await latestRequestId(root, "cards");
+    return c.json({ ...result, warnings: expected && result.requestId !== expected ? [OTHER_PROMPT] : [] });
+  });
 
   app.get("/api/prompts", async (c) => c.json(await listPrompts(root)));
   app.put("/api/prompts/:name", async (c) => {

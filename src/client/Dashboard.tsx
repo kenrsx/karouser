@@ -99,7 +99,7 @@ export function Dashboard() {
     {
       title: "Describe your company",
       text: "Answer a short AI interview, or fill in the form yourself.",
-      to: `${base}/settings?tab=setup`,
+      to: `${base}/company?tab=setup`,
       action: "Set up company",
       done: settings.data.company.trim() !== "",
     },
@@ -120,7 +120,7 @@ export function Dashboard() {
     {
       title: "Add your account and post",
       text: "Add your handle, then record where and when you posted.",
-      to: channels.data.length && first ? `${base}/drafts/${first.id}?step=export` : `${base}/settings?tab=accounts`,
+      to: channels.data.length && first ? `${base}/drafts/${first.id}?step=export` : `${base}/company?tab=accounts`,
       action: channels.data.length ? "Record a post" : "Add account",
       done: posts.some((p) => postedDays(p).length > 0),
     },
@@ -144,7 +144,7 @@ export function Dashboard() {
         <Link to={`${base}/assets`} className={buttonVariants({ variant: "outline" })}>
           Add pictures
         </Link>
-        <Link to={`${base}/settings?tab=brand`} className={buttonVariants({ variant: "outline" })}>
+        <Link to={`${base}/company?tab=brand`} className={buttonVariants({ variant: "outline" })}>
           Edit brand
         </Link>
       </div>

@@ -34,8 +34,8 @@ Everything else happens in the browser. You never need to edit a file.
 
 No account or key is needed for this.
 
-1. Create your company, then open **Settings**.
-2. **Setup** tab: copy the setup prompt, paste it into any AI chat, answer its questions, and paste its final answer back. Or fill in the **Company**, **Brand**, **Copywriting** and **Accounts** tabs yourself.
+1. Create your company, then open **My Company**.
+2. **Setup** tab: copy the setup prompt, paste it into any AI chat, answer its questions, and paste its final answer back. Or fill in the **About**, **Voice and visual**, **Copywriting** and **Accounts** tabs yourself. To change things later, **Revise your setup** builds a prompt with your current details and your comment. The **Decision cards** tab has its own prompt for filling or editing the cards.
 3. Add your pictures under **Assets**, each with a short description.
 4. Build a **Content plan** to get dates and ideas, or press **New post**, type a title and press **Create and open**. **Home** shows what to do next.
 5. For each step (expansion, research, brief, build): press **Copy prompt**, paste it into your AI chat, paste the reply back, press **Read reply**, check the preview and accept it.

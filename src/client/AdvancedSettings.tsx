@@ -11,6 +11,8 @@ type Prompt = { name: string; text: string; original: string; custom: boolean; p
 
 const LABELS: Record<string, string> = {
   setup: "Setup interview",
+  "setup-revise": "Setup revision",
+  cards: "Decision cards",
   expansion: "Expansion",
   research: "Research",
   brief: "Brief",

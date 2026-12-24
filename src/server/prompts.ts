@@ -11,7 +11,7 @@ import { toXml } from "./replies.ts";
 import { sidePadding } from "./slide-page.tsx";
 
 export const PROMPT_NAMES = [
-  "setup", "expansion", "research", "brief", "carousel", "thread",
+  "setup", "setup-revise", "cards", "expansion", "research", "brief", "carousel", "thread",
   "revise", "repair", "plan", "report", "suggest",
 ] as const;
 export type PromptName = (typeof PROMPT_NAMES)[number];

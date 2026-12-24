@@ -256,3 +256,117 @@ export async function applySetup(root: string, setup: Setup): Promise<{ warnings
   return { warnings };
 }
 
+
+// ---- revising the setup ----
+
+/** What is saved now, as text for a prompt. */
+async function currentSetup(root: string): Promise<string> {
+  const [texts, brand, cards, config] = await Promise.all([readTexts(root), readBrand(root), readCards(root), readConfig(root)]);
+  const colors = brand.palette.map((color) => {
+    const role = COLOR_ROLES.find((r) => brand.roles[r] === color.name);
+    return `- ${color.name} ${color.hex}${role ? ` (role: ${role})` : ""}`;
+  });
+  const pillars = cards
+    .find((g) => g.id === "pillar")
+    ?.options.filter((o) => !o.archived)
+    .map((o) => `- ${o.name}${o.description ? `: ${o.description}` : ""}`);
+  return [
+    ["Company", texts.company],
+    ["Voice and visual guide", texts.guide],
+    ["Copywriting rules", texts.copywriting],
+    ["Handle", brand.handle],
+    ["Content language", config.language],
+    ["Colors", colors.join("\n")],
+    ["Heading font", brand.fonts.heading],
+    ["Body font", brand.fonts.body],
+    ["Content pillars", pillars?.join("\n")],
+  ]
+    .map(([title, value]) => `### ${title}\n${value?.trim() || "(empty)"}`)
+    .join("\n\n");
+}
+
+export async function revisePrompt(root: string, requestId: string, comment: string): Promise<string> {
+  return fill(await loadPrompt(root, "setup-revise"), {
+    requestId,
+    language: (await readConfig(root)).language,
+    current: await currentSetup(root),
+    comment: comment.trim() || "(nothing written yet: ask me what to change)",
+  });
+}
+
+// ---- decision cards ----
+
+export async function cardsPrompt(root: string, requestId: string, comment: string): Promise<string> {
+  const cards = (await readCards(root))
+    .filter((g) => !g.archived)
+    .map((g) => ({ ...g, options: g.options.filter((o) => !o.archived) }));
+  const current = cards.map((g) =>
+    [
+      `### ${g.name} (id="${g.id}")${g.description ? `\n${g.description}` : ""}`,
+      ...g.options.map((o) => `- ${o.name} (id="${o.id}")${o.description ? `: ${o.description}` : ""}`),
+    ].join("\n"),
+  );
+  const texts = await readTexts(root);
+  return fill(await loadPrompt(root, "cards"), {
+    requestId,
+    language: (await readConfig(root)).language,
+    company: texts.company.trim() || "(not written yet)",
+    copywriting: texts.copywriting.trim() || "(not written yet)",
+    cards: current.join("\n\n") || "(none yet)",
+    comment: comment.trim() || "(nothing written: ask me what I want)",
+  });
+}
+
+type Entry = { id: string; name: string; description: string; archived?: boolean };
+type Change = { "@id": string; "@name": string; "@remove"?: string };
+
+const findEntry = (list: Entry[], change: Change) => {
+  const name = change["@name"].trim().toLowerCase();
+  const byId = list.findIndex((e) => e.id !== "" && e.id === change["@id"]);
+  return byId >= 0 ? byId : list.findIndex((e) => e.name.toLowerCase() === name);
+};
+
+/** Applies one reply entry to a list. Returns the entry to work further on, if it stays. */
+function applyEntry<T extends Entry>(list: T[], change: Change, description: string, create: () => T, label: string, log: string[]): T | undefined {
+  const at = findEntry(list, change);
+  const old = list[at];
+  const name = change["@name"].trim();
+  if (change["@remove"] === "true") {
+    if (old) {
+      list.splice(at, 1);
+      log.push(`Remove ${label} "${old.name}"`);
+    }
+    return undefined;
+  }
+  if (!old) {
+    if (!name) return undefined;
+    const entry = { ...create(), name, description: description.trim() };
+    list.push(entry);
+    log.push(`Add ${label} "${name}"`);
+    return entry;
+  }
+  const next = { ...old, name: name || old.name, description: description.trim() || old.description, archived: false };
+  if (next.name !== old.name) log.push(`Rename ${label} "${old.name}" to "${next.name}"`);
+  if (next.description !== old.description) log.push(`Change the description of ${label} "${next.name}"`);
+  if (old.archived) log.push(`Restore ${label} "${next.name}"`);
+  list[at] = next;
+  return next;
+}
+
+/** Reads a cards reply into the full list it would give. Nothing is saved; cards it does not mention stay. */
+export async function parseCards(root: string, pasted: string) {
+  const { value, notes, requestId } = readReply("cards", pasted);
+  const cards = structuredClone(await readCards(root));
+  const changes: string[] = [];
+  for (const change of value.card) {
+    // "pillar" is the id the content plan looks for, so it survives being recreated.
+    const create = (): CardGroup => ({ id: change["@id"] === "pillar" ? "pillar" : "", name: "", description: "", options: [] });
+    const card = applyEntry(cards, change, change.description, create, "card", changes);
+    if (!card) continue;
+    card.options = [...card.options];
+    for (const choice of change.choice) {
+      applyEntry(card.options, choice, choice["#text"], () => ({ id: "", name: "", description: "" }), `choice in ${card.name}:`, changes);
+    }
+  }
+  return { cards, changes, notes, requestId };
+}
