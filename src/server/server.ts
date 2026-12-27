@@ -49,7 +49,8 @@ export async function startServer(options: { root: string; port: number; dev?: b
           if (next === root) return root;
           const old = current;
           current = await serve(next);
-          await old.mcp.close();
+          // Later, since this very request may have come through the old handler.
+          setTimeout(() => void old.mcp.close(), 5000).unref();
           return next;
         },
       },

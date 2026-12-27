@@ -37,7 +37,7 @@ Everything else happens in the browser. You never need to edit a file.
 
 ## Use it from your AI app (MCP)
 
-While `karouser` is running, it serves [MCP](https://modelcontextprotocol.io) at `http://127.0.0.1:4747/mcp`. Any agent on your computer that supports MCP can then make companies and posts, write each step and export the slides, with no API key. For example:
+While `karouser` is running, it serves [MCP](https://modelcontextprotocol.io) at `http://127.0.0.1:4747/mcp`. Any agent on your computer that supports MCP can then make companies and posts, write each step, export the slides, back up and restore companies and change the export or workspace folder, with no API key. To use a folder that already has files, the agent can pass `force`, which **permanently deletes** them without the app's popup. It is told to ask you first, but nothing enforces that. For example:
 
 ```sh
 claude mcp add --scope user --transport http karouser http://127.0.0.1:4747/mcp
@@ -108,7 +108,7 @@ workspace/companies/<company>/   brand, assets, cards, drafts, accounts, plans, 
 
 **Choosing a folder that has files in it deletes them for good** and puts your current workspace there. The app lists them and asks first. If the folder already holds Karouser data, you can open that instead, which deletes nothing. Your previous workspace folder is left as it was. Your home folder, main folders such as Documents, and the app's own folder are refused.
 
-`KAROUSER_WORKSPACE`, if set, wins over this choice. An AI app that starts Karouser itself (stdio) uses the new folder after it restarts.
+`KAROUSER_WORKSPACE`, if set, wins over this choice. An AI app connected over MCP follows the new folder.
 
 ## Back up and restore
 

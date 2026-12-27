@@ -75,8 +75,7 @@ switch (command) {
     break;
   case "mcp": {
     const { serveMcp } = await load("src/server/mcp.ts");
-    const { locate } = await load("src/server/location.ts");
-    serveMcp((await locate()).root, version);
+    serveMcp(version);
     break;
   }
   case "mcp-config": {

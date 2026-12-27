@@ -7,28 +7,34 @@ import { formatSchema, platformSchema, sizeSchema } from "../shared/schemas.ts";
 import { stageSchema } from "../shared/stages.ts";
 import { createWorkspaceApp } from "./app.ts";
 import { companyDir } from "./companies.ts";
+import { exportFolder, type FolderAction, locate, useFolder } from "./location.ts";
 
 const INSTRUCTIONS = `Karouser plans, drafts and builds Instagram carousels and X/Threads text posts. You are the writer: Karouser hands you a prompt, you answer it, and Karouser checks and saves your answer.
 
 A post goes through the steps expansion, research, brief, build, in that order. For each: call get_prompt, follow the prompt exactly, then pass your whole answer (including the xml code block) to submit_reply. If it returns errors, fix them and submit again. For research, only cite pages you really opened.
 Before build, every asset request of the brief needs a picture (add_image) or has to be skipped (skip_asset_requests).
 render_post writes the finished PNGs or text. Nothing is ever published.
+back_up_company saves a company as one file in the export folder. Offer it before replacing or changing a lot of work. Restore with mode replace, or change the workspace or export folder, only when the user asked for it.
 Show the user what you wrote, and ask before replacing a step that was already accepted.`;
 
 type Json = Record<string, any>;
 
 type App = ReturnType<typeof createWorkspaceApp>;
 
-export function createMcpServer(app: App, workspace: string, version: string): McpServer {
+/** The app and its folder, which can change while the server runs. */
+type Current = () => Promise<{ app: App; root: string }>;
+
+export function createMcpServer(current: Current, version: string): McpServer {
   const server = new McpServer({ name: "karouser", version }, { instructions: INSTRUCTIONS });
 
   // The same routes as the web app, so every rule and check is the same.
   async function call(method: string, url: string, body?: unknown): Promise<any> {
-    const form = body instanceof FormData;
+    const raw = body instanceof FormData || body instanceof Uint8Array;
+    const { app } = await current();
     const response = await app.request(url, {
       method,
-      body: body === undefined ? undefined : form ? body : JSON.stringify(body),
-      headers: body === undefined || form ? {} : { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : raw ? (body as FormData | Uint8Array<ArrayBuffer>) : JSON.stringify(body),
+      headers: body === undefined || raw ? {} : { "Content-Type": "application/json" },
     });
     const data = (await response.json()) as Json;
     if (!response.ok) throw new Error([data.error, ...(data.errors ?? [])].join("\n"));
@@ -158,18 +164,78 @@ export function createMcpServer(app: App, workspace: string, version: string): M
 
   tool("render_post", "Write the built post as PNGs (carousel) or text files. Returns their paths.", { company, post }, async (a) => {
     const { files } = await call("POST", draft(a.company, a.post, "/render"));
-    return { files: files.map((file: string) => path.join(companyDir(workspace, a.company), file)) };
+    const { root } = await current();
+    return { files: files.map((file: string) => path.join(companyDir(root, a.company), file)) };
   });
+
+  // ---- backups ----
+  const mode = z.enum(["new", "copy", "replace"]).describe("new: the company is not here yet. copy: add it beside the one here. replace: the one here is moved to replaced/");
+  const source = {
+    name: z.string().optional().describe("A file name from list_backups"),
+    path: z.string().optional().describe("Or the absolute path of a backup file elsewhere"),
+  };
+  /** Inspects or imports a backup from the export folder or from anywhere on this computer. */
+  async function backup(a: { name?: string; path?: string }, action: string) {
+    if (Boolean(a.name) === Boolean(a.path)) throw new Error("Give either name or path");
+    if (a.name) return call("POST", `/api/backups/${encodeURIComponent(a.name)}/${action}`);
+    if (!path.isAbsolute(a.path!)) throw new Error("Give an absolute path");
+    return call("POST", `/api/backup/${action}`, new Uint8Array(await readFile(a.path!)));
+  }
+  tool("back_up_company", "Save a company as one SQLite file in the export folder. Returns its path. API keys are not in it.", { company }, async (a) => {
+    const made = await call("POST", `/api/companies/${encodeURIComponent(a.company)}/backups`);
+    const folder = await call("GET", "/api/export-folder");
+    return { ...made, path: path.join(folder.path, made.name) };
+  });
+  tool("list_backups", "The backups in the export folder, newest first.", {}, async () => ({
+    folder: (await call("GET", "/api/export-folder")).path,
+    backups: await call("GET", "/api/backups"),
+  }));
+  tool("inspect_backup", "What a backup holds and whether that company is already here. Changes nothing.", source, (a) => backup(a, "inspect"));
+  tool("restore_backup", "Restore a company from a backup. Inspect it first.", { ...source, mode }, (a) => backup(a, `import?mode=${a.mode}`));
+
+  // ---- folders ----
+  const folder = z.string().describe("Full path of a folder on this computer");
+  tool("get_folders", "Where the workspace is, and where backups are written.", {}, async () => ({
+    workspace: await call("GET", "/api/workspace"),
+    exportFolder: await call("GET", "/api/export-folder"),
+  }));
+  tool("set_export_folder", "Choose where backups are written. null goes back to <workspace>/backups. No file is moved or deleted.", { path: folder.nullable() }, (a) =>
+    call("PUT", "/api/export-folder", a),
+  );
+  tool("check_workspace_folder", "Whether a folder is empty, holds Karouser data or holds other files. Changes nothing.", { path: folder }, (a) =>
+    call("POST", "/api/workspace/inspect", a),
+  );
+  tool(
+    "set_workspace_folder",
+    "Move to another workspace folder. copy puts the current data in an empty folder; open uses the Karouser data already there; neither deletes anything. With force true, a folder that has files is PERMANENTLY EMPTIED and gets the current data instead. Call check_workspace_folder first, and use force only after the user has seen what is in the folder and asked for it to be deleted.",
+    {
+      path: folder,
+      action: z.enum(["copy", "open"]).default("copy"),
+      force: z.boolean().default(false).describe("Delete everything in the folder first. Cannot be undone."),
+    },
+    ({ path: chosen, action, force }) => call("PUT", "/api/workspace", { path: chosen, action: force ? "replace" : action }),
+  );
 
   return server;
 }
 
 /** Over stdio, for AI apps that start the server themselves. */
-export function serveMcp(workspace: string, version: string) {
-  const app = createWorkspaceApp(workspace);
-  return serveStdio(() => createMcpServer(app, workspace, version));
+export function serveMcp(version: string) {
+  let served: { app: App; root: string } | undefined;
+  // Looked up on every call, so a folder chosen here or in the web app is followed.
+  const current: Current = async () => {
+    const location = await locate();
+    const { root } = location;
+    if (served?.root !== root) {
+      const change = async (input: string, action: FolderAction) =>
+        useFolder(root, input, location, action, (await exportFolder(root, location.exportPointer)).path);
+      served = { root, app: createWorkspaceApp(root, { ...location, change }) };
+    }
+    return served;
+  };
+  return serveStdio(() => createMcpServer(current, version));
 }
 
 /** Over HTTP, at /mcp of the running app. The caller checks Host and Origin. */
-export const mcpHandler = (app: App, workspace: string, version: string) =>
-  createMcpHandler(() => createMcpServer(app, workspace, version));
+export const mcpHandler = (app: App, root: string, version: string) =>
+  createMcpHandler(() => createMcpServer(async () => ({ app, root }), version));
