@@ -4,7 +4,9 @@ import { fileURLToPath } from "node:url";
 import { getRequestListener } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { mkdir } from "node:fs/promises";
+import pkg from "../../package.json" with { type: "json" };
 import { createWorkspaceApp } from "./app.ts";
+import { mcpHandler } from "./mcp.ts";
 
 const HOST = "127.0.0.1";
 const project = fileURLToPath(new URL("../..", import.meta.url));
@@ -20,6 +22,8 @@ export function isAllowed(request: Pick<IncomingMessage, "headers">, port: numbe
 export async function startServer(options: { root: string; port: number; dev?: boolean }) {
   await mkdir(options.root, { recursive: true });
   const app = createWorkspaceApp(options.root);
+  const mcp = mcpHandler(app, options.root, pkg.version);
+  app.all("/mcp", (c) => mcp.fetch(c.req.raw));
   const server = createServer();
   let port = options.port;
 
@@ -42,7 +46,7 @@ export async function startServer(options: { root: string; port: number; dev?: b
   server.on("request", (request, response) => {
     if (!isAllowed(request, port)) {
       response.writeHead(403).end("Forbidden");
-    } else if (vite && !/^\/(api\/|c\/[^/]+\/(api|render|fonts|asset-files|brand-files|draft-files|avatars)\/)/.test(request.url ?? "")) {
+    } else if (vite && !/^\/(mcp$|api\/|c\/[^/]+\/(api|render|fonts|asset-files|brand-files|draft-files|avatars)\/)/.test(request.url ?? "")) {
       vite.middlewares(request, response);
     } else {
       void hono(request, response);
@@ -63,6 +67,7 @@ export async function startServer(options: { root: string; port: number; dev?: b
     port,
     async close() {
       await vite?.close();
+      await mcp.close();
       server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));
     },

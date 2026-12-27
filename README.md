@@ -8,19 +8,48 @@ It does not publish anything and does not fetch numbers from any platform. You p
 
 You need [Node](https://nodejs.org) 24 or newer (check with `node --version`) and [Git](https://git-scm.com).
 
+Linux and macOS:
+
 ```sh
-git clone https://github.com/kenrsx/karouser.git
-cd karouser
-npm install
-npm run setup    # downloads the Chromium that exports and checks slides
-npm start        # then open http://127.0.0.1:4747
+curl -fsSL https://raw.githubusercontent.com/kenrsx/karouser/main/install.sh | sh
 ```
 
-Leave the terminal open while you use the app, and press Ctrl+C to stop it. To update later: `git pull`, `npm install`, `npm start`.
+Windows (PowerShell):
 
-If exporting fails on Linux because system libraries are missing, run `npx playwright install-deps chromium` (it asks for your password).
+```powershell
+irm https://raw.githubusercontent.com/kenrsx/karouser/main/install.ps1 | iex
+```
+
+Then open a new terminal and type `karouser`. The app opens in your browser; press Ctrl+C to stop it.
+
+The installer puts the app in `~/.karouser`, downloads the Chromium that exports slides, and adds the `karouser` command to your PATH (bash, zsh, fish or the Windows user PATH). Your posts are in `~/.karouser/workspace`. If you already cloned the repository, run `sh install.sh` (or `install.ps1`) inside it and that copy is installed instead. Already have posts in another clone? Do that, or set `KAROUSER_WORKSPACE`.
+
+If exporting fails on Linux because system libraries are missing, run `npx playwright install-deps chromium` in the app folder (it asks for your password).
 
 Everything else happens in the browser. You never need to edit a file.
+
+| Command | What it does |
+|---|---|
+| `karouser` | Start the app and open it (`--no-open` to skip the browser) |
+| `karouser mcp-config` | Show how to connect your AI app |
+| `karouser update` | Get the newest version |
+| `karouser uninstall` | Remove the command; the app folder and your posts stay |
+
+## Use it from your AI app (MCP)
+
+While `karouser` is running, it serves [MCP](https://modelcontextprotocol.io) at `http://127.0.0.1:4747/mcp`. Any agent on your computer that supports MCP can then make companies and posts, write each step and export the slides, with no API key. For example:
+
+```sh
+claude mcp add --scope user --transport http karouser http://127.0.0.1:4747/mcp
+```
+
+Apps that read a settings file usually take `{"mcpServers":{"karouser":{"type":"http","url":"http://127.0.0.1:4747/mcp"}}}`. For apps that can only start a command, or to use it without the app running, `karouser mcp-config` prints the stdio version.
+
+The address only answers from your own computer. Web-based assistants cannot reach it. There is no password, so any program on your computer can read and change your posts through it.
+
+## Working on Karouser
+
+In a clone: `npm install`, `npm run setup`, then:
 
 | Command | What it does |
 |---|---|
