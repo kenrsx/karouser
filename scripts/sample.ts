@@ -3,10 +3,10 @@ import { createApp } from "../src/server/app.ts";
 import { companyDir, createCompany, listCompanies, needsMigration } from "../src/server/companies.ts";
 import { renderDraft } from "../src/server/render.ts";
 import { createSampleDraft } from "../src/server/sample.ts";
-import { workspaceRoot } from "../src/server/workspace.ts";
+import { locate } from "../src/server/location.ts";
 import { SIZES } from "../src/shared/schemas.ts";
 
-const workspace = workspaceRoot();
+const { root: workspace } = await locate();
 if (await needsMigration(workspace)) throw new Error("Open the app once to migrate this workspace first");
 const company = (await listCompanies(workspace)).companies[0] ?? (await createCompany(workspace, "Sample company"));
 const root = companyDir(workspace, company.id);

@@ -19,10 +19,10 @@ const HELP = `karouser ${version}
   karouser uninstall    remove the karouser command (your posts are kept)
   karouser --version
 
-PORT changes the port (default 4747). KAROUSER_WORKSPACE changes where posts are kept.`;
+PORT changes the port (default 4747). Posts are kept in the folder chosen under Settings, Workspace; KAROUSER_WORKSPACE overrides it.`;
 
-// Without this, the workspace would be a new folder wherever the command was typed.
-process.env.KAROUSER_WORKSPACE = path.resolve(process.env.KAROUSER_WORKSPACE || path.join(project, "workspace"));
+// A relative path means relative to where the command was typed, and starting changes folder.
+if (process.env.KAROUSER_WORKSPACE) process.env.KAROUSER_WORKSPACE = path.resolve(process.env.KAROUSER_WORKSPACE);
 const [command = "start", ...rest] = process.argv[2]?.startsWith("--no-") ? ["start", ...process.argv.slice(2)] : process.argv.slice(2);
 
 /** Loads a TypeScript file of the app. */
@@ -75,7 +75,8 @@ switch (command) {
     break;
   case "mcp": {
     const { serveMcp } = await load("src/server/mcp.ts");
-    serveMcp(process.env.KAROUSER_WORKSPACE, version);
+    const { locate } = await load("src/server/location.ts");
+    serveMcp((await locate()).root, version);
     break;
   }
   case "mcp-config": {

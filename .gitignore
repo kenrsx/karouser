@@ -4,6 +4,9 @@ dist/
 workspace/
 # Copies made before a workspace is migrated.
 workspace-backup-*/
+# Folders chosen in the app.
+.workspace-path
+.export-path
 .env
 .env.*
 *.log

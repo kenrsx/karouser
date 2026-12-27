@@ -12,6 +12,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { type CardGroup, type Config, METRIC_CHOICES, SIZES, type Size } from "../shared/schemas.ts";
 import { AccountSettings } from "./AccountSettings.tsx";
 import { AiSettings } from "./AiSettings.tsx";
+import { ExportBackup, ImportBackup } from "./Backup.tsx";
+import { WorkspaceSettings } from "./WorkspaceSettings.tsx";
 import { SkillSettings } from "./SkillSettings.tsx";
 import { ToolSettings } from "./ToolSettings.tsx";
 import { AdvancedSettings } from "./AdvancedSettings.tsx";
@@ -208,6 +210,8 @@ export function SettingsPage() {
           ["general", "General", <General config={settings.data.config} />],
           ["skills", "Skills", <SkillSettings />],
           ["automation", "Automation (BYOK)", <><AiSettings /><ToolSettings /></>],
+          ["workspace", "Workspace", <WorkspaceSettings />],
+          ["backup", "Backup", <><ExportBackup /><ImportBackup /></>],
           ["advanced", "Advanced", <AdvancedSettings />],
         ]}
       />

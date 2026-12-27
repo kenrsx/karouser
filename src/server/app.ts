@@ -1,3 +1,7 @@
+import { createReadStream } from "node:fs";
+import { stat } from "node:fs/promises";
+import { homedir } from "node:os";
+import { Readable } from "node:stream";
 import { type Context, Hono } from "hono";
 import { stream } from "hono/streaming";
 import { bodyLimit } from "hono/body-limit";
@@ -15,11 +19,13 @@ import {
 } from "../shared/schemas.ts";
 import { carouselSchema, stageSchema } from "../shared/stages.ts";
 import { AiError, aiPatch, askAi, readAi, removeAi, saveAi } from "./ai.ts";
+import { BackupError, backupFile, exportCompany, importCompany, inspectBackup, listBackups, withUpload } from "./backup.ts";
 import { addAsset, readAssetFile, readAssets, removeAsset, updateAsset } from "./assets.ts";
 import { companyDir, createCompany, listCompanies, migrateWorkspace, needsMigration, suggestName, updateCompany } from "./companies.ts";
 import { addDraftImage, answerRequest, readDraftImage, removeDraftImage } from "./draft-images.ts";
 import { createDraft, draftDir, duplicateDraft, NotFoundError, readDraft, restoreDraft, trashDraft } from "./drafts.ts";
 import { ConflictError } from "./errors.ts";
+import { DEFAULT_WORKSPACE, exportFolder, type FolderAction, inspectFolder, listFolders, type Location, readyExportFolder, setExportFolder } from "./location.ts";
 import { stageMarkdown } from "./exports.ts";
 import { InvalidFileError } from "./files.ts";
 import { addFontFile, addGoogleFont, readBundledFont } from "./fonts.ts";
@@ -137,7 +143,7 @@ const file = (c: Context, { bytes, type }: { bytes: Uint8Array<ArrayBuffer>; typ
   });
 
 function handleError(error: Error, c: Context) {
-  if (error instanceof UploadError || error instanceof PromptError || error instanceof AiError || error instanceof ToolError) return c.json({ error: error.message }, 422);
+  if (error instanceof UploadError || error instanceof PromptError || error instanceof AiError || error instanceof ToolError || error instanceof BackupError) return c.json({ error: error.message }, 422);
   if (error instanceof ConflictError) return c.json({ error: error.message }, 409);
   if (error instanceof ReplyError) return c.json({ error: error.message, errors: error.errors }, 422);
   if (error instanceof SyntaxError) return c.json({ error: "The request is not valid JSON" }, 400);
@@ -494,7 +500,10 @@ export function createApp(root: string, base = "", workspace = root) {
 const COMPANY_DATA = /^\/(api|render|fonts|asset-files|brand-files|draft-files|avatars)\//;
 
 /** The whole workspace: companies, and each company's app under /c/<id>. */
-export function createWorkspaceApp(workspace: string) {
+export function createWorkspaceApp(
+  workspace: string,
+  location?: Location & { change: (path: string, action: FolderAction) => Promise<string> },
+) {
   const app = new Hono();
   app.onError(handleError);
   const companies = new Map<string, Promise<ReturnType<typeof createApp>>>();
@@ -504,7 +513,9 @@ export function createWorkspaceApp(workspace: string) {
     if (await needsMigration(workspace)) {
       return c.json({ companies: [], problems: [], migration: { suggestion: await suggestName(workspace) } });
     }
-    return c.json(await listCompanies(workspace));
+    const { companies, problems } = await listCompanies(workspace);
+    if (location?.missing) problems.unshift(`Your folder ${location.missing} is not there, so the default workspace is shown. Connect it and restart Karouser.`);
+    return c.json({ companies, problems });
   });
   app.post("/api/companies", async (c) => {
     const body = companyName.extend({ copyCardsFrom: z.string().optional() }).parse(await c.req.json());
@@ -515,6 +526,57 @@ export function createWorkspaceApp(workspace: string) {
     const body = companyName.partial().extend({ archived: z.boolean().optional() }).parse(await c.req.json());
     return c.json(await updateCompany(workspace, c.req.param("id"), body));
   });
+
+  // ---- backup: one SQLite file per company, kept in <workspace>/backups ----
+  const importMode = (c: Context) => z.enum(["new", "copy", "replace"]).default("new").parse(c.req.query("mode"));
+  const restore = async (c: Context, file: string) => {
+    if (await needsMigration(workspace)) throw new ConflictError("Migrate the existing data first");
+    return c.json(await importCompany(workspace, file, importMode(c)), 201);
+  };
+  const exports = () => exportFolder(workspace, location?.exportPointer);
+  app.post("/api/companies/:id/backups", async (c) =>
+    c.json(await exportCompany(workspace, c.req.param("id"), await readyExportFolder(await exports())), 201),
+  );
+  app.get("/api/backups", async (c) => c.json(await listBackups((await exports()).path)));
+  app.get("/api/backups/:name", async (c) => {
+    const name = c.req.param("name");
+    const file = await backupFile((await exports()).path, name);
+    return c.body(Readable.toWeb(createReadStream(file)) as ReadableStream, 200, {
+      "Content-Type": "application/vnd.sqlite3",
+      "Content-Length": String((await stat(file)).size),
+      "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,
+    });
+  });
+  app.post("/api/backups/:name/inspect", async (c) => c.json(await inspectBackup(workspace, await backupFile((await exports()).path, c.req.param("name")))));
+  app.post("/api/backups/:name/import", async (c) => restore(c, await backupFile((await exports()).path, c.req.param("name"))));
+  // A file from elsewhere is the whole request body, so a large one is never held in memory.
+  app.post("/api/backup/inspect", async (c) => c.json(await withUpload(c.req.raw.body, (file) => inspectBackup(workspace, file))));
+  app.post("/api/backup/import", (c) => withUpload(c.req.raw.body, (file) => restore(c, file)));
+
+  // ---- the workspace folder and the export folder ----
+  if (location) {
+    const chosen = z.string().min(1).max(4000);
+    app.get("/api/workspace", (c) => c.json({ path: workspace, default: DEFAULT_WORKSPACE, locked: location.locked, missing: location.missing }));
+    app.get("/api/folders", async (c) => c.json(await listFolders(c.req.query("path") || homedir())));
+    const unlocked = () => {
+      if (location.locked) throw new ConflictError("KAROUSER_WORKSPACE sets the folder. Remove it to choose one here.");
+    };
+    app.post("/api/workspace/inspect", async (c) => {
+      unlocked();
+      const body = z.object({ path: chosen }).parse(await c.req.json());
+      return c.json(await inspectFolder(workspace, body.path, (await exports()).path));
+    });
+    app.put("/api/workspace", async (c) => {
+      unlocked();
+      const body = z.object({ path: chosen, action: z.enum(["copy", "open", "replace"]) }).parse(await c.req.json());
+      return c.json({ path: await location.change(body.path, body.action) });
+    });
+    app.get("/api/export-folder", async (c) => c.json(await exports()));
+    app.put("/api/export-folder", async (c) => {
+      const body = z.object({ path: chosen.nullable() }).parse(await c.req.json());
+      return c.json(await setExportFolder(workspace, location.exportPointer, body.path));
+    });
+  }
   app.get("/api/ai", async (c) => c.json(await readAi(workspace)));
   app.put("/api/ai", async (c) => c.json(await saveAi(workspace, aiPatch.parse(await c.req.json()))));
   app.delete("/api/ai", async (c) => {

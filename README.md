@@ -93,7 +93,7 @@ Delete a post from its three-dots menu or by right-clicking it.
 
 ## Your data
 
-Plain JSON, Markdown and image files in `./workspace`, which git ignores. Set `KAROUSER_WORKSPACE` to use another folder and `PORT` to change the port.
+Plain JSON, Markdown and image files in `./workspace` (git ignores it) or the folder you chose. `PORT` changes the port.
 
 ```
 workspace/companies/<company>/   brand, assets, cards, drafts, accounts, plans, reports, trash
@@ -101,6 +101,22 @@ workspace/companies/<company>/   brand, assets, cards, drafts, accounts, plans, 
 
 - Deleting a post moves it to the company's `trash/` folder. The app offers Undo straight after; later, move the folder back into `drafts/`.
 - A workspace from an earlier version is moved into one company on first start. A full backup is made next to it first.
+
+## Your workspace folder
+
+**Settings, Workspace** shows where your work is kept and lets you choose another folder. Without a choice it is `workspace` in the app folder, and you can always go back to it.
+
+**Choosing a folder that has files in it deletes them for good** and puts your current workspace there. The app lists them and asks first. If the folder already holds Karouser data, you can open that instead, which deletes nothing. Your previous workspace folder is left as it was. Your home folder, main folders such as Documents, and the app's own folder are refused.
+
+`KAROUSER_WORKSPACE`, if set, wins over this choice. An AI app that starts Karouser itself (stdio) uses the new folder after it restarts.
+
+## Back up and restore
+
+**Settings, Backup**, **Back up now** saves the company you are in as one SQLite file: brand, assets, accounts, plans, reports, posts, exported slides, the trash, and your skills and rewritten prompts for it. API keys and automation settings are not in it.
+
+Files go to `backups/` in the workspace, or to any folder you choose with **Change export folder**. A backup on the same disk does not survive losing the disk, so choose another drive or a synced folder.
+
+Restore from the list, or choose a file from elsewhere (also on the first screen of an empty install). If that company is already there, choose to add it as a copy or to replace it. A replaced company is moved to `replaced/` in the workspace, not deleted.
 
 ## Automate it (optional)
 

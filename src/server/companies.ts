@@ -49,7 +49,7 @@ export async function listCompanies(workspace: string): Promise<{ companies: Com
   return { companies: companies.sort((a, b) => a.name.localeCompare(b.name)), problems };
 }
 
-async function freeId(workspace: string, name: string): Promise<string> {
+export async function freeId(workspace: string, name: string): Promise<string> {
   const base = slugify(name);
   let id = base;
   for (let n = 2; await exists(inside(workspace, "companies", id)); n++) id = `${base}-${n}`;

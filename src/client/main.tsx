@@ -29,12 +29,14 @@ import type { Company } from "../shared/schemas.ts";
 import { root, setCompany } from "./api.ts";
 import "./app.css";
 import { AssetsPage } from "./AssetsPage.tsx";
+import { ImportBackup } from "./Backup.tsx";
 import { CalendarPage } from "./CalendarPage.tsx";
 import { DraftPage } from "./DraftPage.tsx";
 import { Dashboard } from "./Dashboard.tsx";
 import { Posts } from "./Home.tsx";
 import { InsightsPage } from "./InsightsPage.tsx";
 import { PlanPage } from "./PlanPage.tsx";
+import { WorkspaceSettings } from "./WorkspaceSettings.tsx";
 import { UndoDelete } from "./PostMenu.tsx";
 import { CompanyPage, SettingsPage } from "./SettingsPage.tsx";
 import { ErrorText, Notice, TextField } from "./shared.tsx";
@@ -270,7 +272,7 @@ function App() {
       ))}
       <Routes>
         <Route path="/c/:company/*" element={<CompanyShell companies={companies} />} />
-        <Route path="*" element={first ? <Navigate to={`/c/${first.id}`} replace /> : <div className={centred}><NewCompany companies={[]} /></div>} />
+        <Route path="*" element={first ? <Navigate to={`/c/${first.id}`} replace /> : <div className={centred}><NewCompany companies={[]} /><ImportBackup /><WorkspaceSettings /></div>} />
       </Routes>
     </>
   );

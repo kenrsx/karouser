@@ -6,6 +6,7 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { mkdir } from "node:fs/promises";
 import pkg from "../../package.json" with { type: "json" };
 import { createWorkspaceApp } from "./app.ts";
+import { exportFolder, type FolderAction, type Location, useFolder } from "./location.ts";
 import { mcpHandler } from "./mcp.ts";
 
 const HOST = "127.0.0.1";
@@ -19,11 +20,8 @@ export function isAllowed(request: Pick<IncomingMessage, "headers">, port: numbe
   return origin === undefined || hosts.some((allowed) => origin === `http://${allowed}`);
 }
 
-export async function startServer(options: { root: string; port: number; dev?: boolean }) {
-  await mkdir(options.root, { recursive: true });
-  const app = createWorkspaceApp(options.root);
-  const mcp = mcpHandler(app, options.root, pkg.version);
-  app.all("/mcp", (c) => mcp.fetch(c.req.raw));
+export async function startServer(options: { root: string; port: number; dev?: boolean; location?: Location }) {
+  const { location } = options;
   const server = createServer();
   let port = options.port;
 
@@ -35,13 +33,39 @@ export async function startServer(options: { root: string; port: number; dev?: b
       server: { middlewareMode: true, hmr: { server } },
       appType: "spa",
     });
-  } else {
-    const dist = `${project}/dist/client`;
-    // A company page address such as /c/acme/drafts/x is a client route.
-    app.get("*", serveStatic({ root: dist }));
-    app.get("*", serveStatic({ root: dist, path: "index.html" }));
   }
-  const hono = getRequestListener(app.fetch);
+
+  /** Everything that serves one workspace, built again when another folder is chosen. */
+  async function serve(root: string, missing?: string) {
+    await mkdir(root, { recursive: true });
+    const app = createWorkspaceApp(
+      root,
+      location && {
+        ...location,
+        missing,
+        async change(input: string, action: FolderAction) {
+          const exports = await exportFolder(root, location.exportPointer);
+          const next = await useFolder(root, input, location, action, exports.path);
+          if (next === root) return root;
+          const old = current;
+          current = await serve(next);
+          await old.mcp.close();
+          return next;
+        },
+      },
+    );
+    const mcp = mcpHandler(app, root, pkg.version);
+    app.all("/mcp", (c) => mcp.fetch(c.req.raw));
+    if (!options.dev) {
+      const dist = `${project}/dist/client`;
+      // A company page address such as /c/acme/drafts/x is a client route.
+      app.get("*", serveStatic({ root: dist }));
+      app.get("*", serveStatic({ root: dist, path: "index.html" }));
+    }
+    return { app, mcp };
+  }
+  let current = await serve(options.root, location?.missing);
+  const hono = getRequestListener((request, env) => current.app.fetch(request, env));
 
   server.on("request", (request, response) => {
     if (!isAllowed(request, port)) {
@@ -67,7 +91,7 @@ export async function startServer(options: { root: string; port: number; dev?: b
     port,
     async close() {
       await vite?.close();
-      await mcp.close();
+      await current.mcp.close();
       server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));
     },

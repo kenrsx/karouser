@@ -1,12 +1,7 @@
 import { mkdir } from "node:fs/promises";
-import path from "node:path";
 import { brandSchema, configSchema } from "../shared/schemas.ts";
 import { STARTER_CARDS } from "../shared/starter-cards.ts";
 import { createIfMissing, inside, readJson } from "./files.ts";
-
-export function workspaceRoot(): string {
-  return path.resolve(process.env.KAROUSER_WORKSPACE || "workspace");
-}
 
 const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 

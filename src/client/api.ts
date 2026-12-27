@@ -27,6 +27,10 @@ export const send = <T,>(method: "POST" | "PUT", path: string, body: unknown, si
 export const root = <T,>(path: string, method?: "POST" | "PUT" | "DELETE", body?: unknown) =>
   request<T>(path, method ? json(method, body) : undefined);
 
+/** For backups: a file from elsewhere is sent as the raw request body. */
+export const sendBackup = <T,>(path: string, file?: File) =>
+  request<T>(path, { method: "POST", headers: file && { "Content-Type": "application/octet-stream" }, body: file });
+
 export function upload<T>(path: string, fields: Record<string, string | File>): Promise<T> {
   const body = new FormData();
   for (const [key, value] of Object.entries(fields)) body.set(key, value);
