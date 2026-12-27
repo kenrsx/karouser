@@ -22,7 +22,7 @@ irm https://raw.githubusercontent.com/kenrsx/karouser/main/install.ps1 | iex
 
 Then open a new terminal and type `karouser`. The app opens in your browser; press Ctrl+C to stop it.
 
-The installer puts the app in `~/.karouser`, downloads the Chromium that exports slides, and adds the `karouser` command to your PATH (bash, zsh, fish or the Windows user PATH). Your posts are in `~/.karouser/workspace`. If you already cloned the repository, run `sh install.sh` (or `install.ps1`) inside it and that copy is installed instead. Already have posts in another clone? Do that, or set `KAROUSER_WORKSPACE`.
+The installer puts the app in `~/.karouser`, downloads the Chromium that exports slides, and adds the `karouser` command to your PATH (bash, zsh, fish or the Windows user PATH). Your posts are in `~/.karouser/workspace` unless you [choose another folder](#your-workspace-folder). If you already cloned the repository, run `sh install.sh` (or `install.ps1`) inside it and that copy is installed instead. Already have posts in another clone? Do that, or set `KAROUSER_WORKSPACE`.
 
 If exporting fails on Linux because system libraries are missing, run `npx playwright install-deps chromium` in the app folder (it asks for your password).
 
@@ -35,9 +35,11 @@ Everything else happens in the browser. You never need to edit a file.
 | `karouser update` | Get the newest version |
 | `karouser uninstall` | Remove the command; the app folder and your posts stay |
 
+`PORT` changes the port (default 4747). `KAROUSER_WORKSPACE` sets the workspace folder and overrides the one chosen in the app.
+
 ## Use it from your AI app (MCP)
 
-While `karouser` is running, it serves [MCP](https://modelcontextprotocol.io) at `http://127.0.0.1:4747/mcp`. Any agent on your computer that supports MCP can then make companies and posts, write each step, export the slides, back up and restore companies and change the export or workspace folder, with no API key. To use a folder that already has files, the agent can pass `force`, which **permanently deletes** them without the app's popup. It is told to ask you first, but nothing enforces that. For example:
+While `karouser` is running, it serves [MCP](https://modelcontextprotocol.io) at `http://127.0.0.1:4747/mcp`. Any agent on your computer that supports MCP can then use it, with no API key. For example:
 
 ```sh
 claude mcp add --scope user --transport http karouser http://127.0.0.1:4747/mcp
@@ -45,7 +47,17 @@ claude mcp add --scope user --transport http karouser http://127.0.0.1:4747/mcp
 
 Apps that read a settings file usually take `{"mcpServers":{"karouser":{"type":"http","url":"http://127.0.0.1:4747/mcp"}}}`. For apps that can only start a command, or to use it without the app running, `karouser mcp-config` prints the stdio version.
 
-The address only answers from your own computer. Web-based assistants cannot reach it. There is no password, so any program on your computer can read and change your posts through it.
+| The agent can | Tools |
+|---|---|
+| Manage and set up companies | `list_companies`, `create_company`, `get_setup_prompt`, `submit_setup` |
+| Write posts, step by step | `list_posts`, `get_post`, `create_post`, `get_prompt`, `submit_reply` |
+| Handle pictures and export slides | `list_assets`, `add_image`, `skip_asset_requests`, `render_post` |
+| Back up and restore | `back_up_company`, `list_backups`, `inspect_backup`, `restore_backup` |
+| Change folders | `get_folders`, `set_export_folder`, `check_workspace_folder`, `set_workspace_folder` |
+
+`set_workspace_folder` uses an empty folder (`copy`) or existing Karouser data (`open`) without deleting anything. With `force: true` it **permanently deletes** everything in the chosen folder, without the app's popup. The agent is told to ask you first, but nothing enforces that. Folders the app refuses stay refused. Over stdio, `get_folders` and the folder tools work without the app running.
+
+The address only answers from your own computer. Web-based assistants cannot reach it. There is no password, so any program on your computer can read, change and delete your data through it.
 
 ## Working on Karouser
 
@@ -85,6 +97,8 @@ No account or key is needed for this.
 - **Text posts:** single or threads, counted the way X and Threads count.
 - **Revise:** click any element, each with its own id, comment on a slide or the whole post, then copy one prompt.
 - **Export:** PNGs or text in a ZIP.
+- **Back up:** one SQLite file per company, restored here or on another computer.
+- **Your folders:** choose where your work and your backups are kept.
 - **Organise:** list and feed preview, filters and saved views, calendar with `.ics` export, content plan.
 - **Learn:** record where and when you posted, type in the numbers, compare decision cards, and ask your AI to explain a report whose numbers the app calculated.
 - **Advanced:** rewrite any prompt, per company.
@@ -93,10 +107,13 @@ Delete a post from its three-dots menu or by right-clicking it.
 
 ## Your data
 
-Plain JSON, Markdown and image files in `./workspace` (git ignores it) or the folder you chose. `PORT` changes the port.
+Plain JSON, Markdown and image files in `./workspace` (git ignores it) or the folder you chose.
 
 ```
 workspace/companies/<company>/   brand, assets, cards, drafts, accounts, plans, reports, trash
+workspace/backups/               company backups, unless you chose another export folder
+workspace/replaced/              companies that a restore replaced
+workspace/ai.json, tools.json    your API keys, if you added any
 ```
 
 - Deleting a post moves it to the company's `trash/` folder. The app offers Undo straight after; later, move the folder back into `drafts/`.
@@ -106,7 +123,7 @@ workspace/companies/<company>/   brand, assets, cards, drafts, accounts, plans, 
 
 **Settings, Workspace** shows where your work is kept and lets you choose another folder. Without a choice it is `workspace` in the app folder, and you can always go back to it.
 
-**Choosing a folder that has files in it deletes them for good** and puts your current workspace there. The app lists them and asks first. If the folder already holds Karouser data, you can open that instead, which deletes nothing. Your previous workspace folder is left as it was. Your home folder, main folders such as Documents, and the app's own folder are refused.
+**Choosing a folder that has files in it deletes them for good** and puts your current workspace there. The app lists them and asks first. If the folder already holds Karouser data, you can open that instead, which deletes nothing. Your previous workspace folder is left as it was, including any API keys in it. Your home folder, main folders such as Documents, and the app's own folder are refused.
 
 `KAROUSER_WORKSPACE`, if set, wins over this choice. An AI app connected over MCP follows the new folder.
 
@@ -178,6 +195,8 @@ In `workspace/ai.json` and `workspace/tools.json`, unencrypted and readable by y
 ## Privacy and security
 
 The server listens on `127.0.0.1` only and rejects requests with an unexpected `Host` or `Origin`. It has no login, so do not expose it to a network.
+
+To let you choose folders, the server lists the folders on your computer, and it writes to and, after you confirm or with `force` over MCP, empties the ones you choose. The chosen paths are remembered in `.workspace-path` and `.export-path` in the app folder.
 
 The server makes two kinds of request to the internet: downloading a font you ask for by name from Google Fonts and, only if you add an API key, calling the text, image and search services you set and opening pages that search found. It will not open addresses on your own computer or network for the AI. What you paste into an AI chat is up to you: prompts contain your company description, rules and asset descriptions.
 
